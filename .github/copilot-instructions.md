@@ -186,6 +186,21 @@ node tools/build-docs.mjs
 | Doku | Änderungen an Verhalten → `docs/` aktualisieren; neue Entscheidung → ADR in [`docs/05-entscheidungen/`](../docs/05-entscheidungen/README.md) |
 | Versionierung | SemVer |
 
+### 7.1 Git: committen ja, pushen nur auf ausdrückliche Anweisung
+
+| Aktion | Erlaubt? |
+|---|---|
+| `git status`, `git diff`, `git log` | **ja**, jederzeit |
+| `git add` + `git commit` | **ja** – nach einer abgeschlossenen und verifizierten Änderung |
+| `git push` | **nein** – nur wenn der Benutzer es in der aktuellen Anfrage **ausdrücklich** verlangt |
+| `git tag`, Release anlegen, PR erstellen | **nein** – nur auf ausdrückliche Anweisung |
+| `git reset --hard`, `git clean -fd`, Force-Push | **nein** – niemals ohne ausdrückliche Anweisung |
+
+> **Merksatz:** Ein Commit ist lokal und umkehrbar; ein Push ist eine
+> Veröffentlichung. Der Agent committet selbstständig, pusht aber **nie** von
+> sich aus – auch nicht nach mehreren Commits, nicht am Session-Ende und nicht
+> „zur Sicherheit".
+
 ## 8. Dauerhafte Fallstricke
 
 | Fallstrick | Wo | Merksatz |
