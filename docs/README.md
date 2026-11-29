@@ -63,6 +63,7 @@ Die Teile 03–05 enthalten Deployment, Migrations-Roadmap und die dokumentierte
 | [HA-Integration ohne MQTT](02-modernisierung/ha-integration.md) | HACS-Integration, Gerät + Entitäten, API-Client, Coordinator |
 | [Benutzerdokumentation](02-modernisierung/benutzerdokumentation.md) | **Drei Kanäle**: Web-UI (HTML), HACS, Synology |
 | [Logging](02-modernisierung/logging.md) | **Serilog + In-Memory-Ringbuffer**: Logs direkt in der Web-UI ansehen |
+| [BACnet-Resilienz & Diagnose](02-modernisierung/bacnet-resilienz-und-diagnose.md) | **Betriebsrobustheit**: Verbindungszustand, Busruhe, gestaffelter Backoff, BACnet aussetzen, persistente Logs ≥ 24 h, Incidents, Diagnose-Export |
 | [Versionen & Pakete](02-modernisierung/zielversionen.md) | Fixierte Versionen für .NET, MQTTnet, Angular, Optimus UI, Docker |
 
 ### 03 – Deployment
@@ -103,10 +104,14 @@ Die Teile 03–05 enthalten Deployment, Migrations-Roadmap und die dokumentierte
 | [ADR-011](05-entscheidungen/adr-011-logging-serilog-und-ringbuffer.md) | Logging: Serilog + In-Memory-Ringbuffer (1000) für die Web-UI |
 | [ADR-012](05-entscheidungen/adr-012-api-zugriffskontrolle.md) | Zugriffskontrolle der REST-API: Bearer-Token, Administrator, LAN-Modus |
 | [ADR-013](05-entscheidungen/adr-013-vergleich-ohne-geraet.md) | Vergleich ohne Gerät: Simulationsbetrieb + Golden-Master-Vergleich |
+| [ADR-014](05-entscheidungen/adr-014-topics-v2-namensraum-und-expertenmodus.md) | Topics V2: Namensraum `Status/`/`Config/` und Experten-Modus |
+| [ADR-015](05-entscheidungen/adr-015-baugruppen-verfuegbarkeit.md) | Baugruppen-Verfügbarkeit statt Energie- und COP-Topics |
+| [ADR-016](05-entscheidungen/adr-016-bacnet-busruhe-und-backoff.md) | BACnet: Busruhe, gestaffelter Backoff und manuelles Aussetzen |
+| [ADR-017](05-entscheidungen/adr-017-persistente-log-historie.md) | Persistente Log-Historie und Incident-Snapshots für die Web-UI |
 
 ---
 
-## Die sechs Anforderungen und wo sie adressiert sind
+## Die Anforderungen und wo sie adressiert sind
 
 | # | Anforderung | Adressiert in |
 |---|---|---|
@@ -120,6 +125,7 @@ Die Teile 03–05 enthalten Deployment, Migrations-Roadmap und die dokumentierte
 | 4 | MQTT-Adressen bleiben gleich | [mqtt-kompatibilitaet](04-migration/mqtt-kompatibilitaet.md) + Contract-Tests |
 | 5 | Fehler/Verbindungsprobleme an HA und UI melden | [health-und-status](02-modernisierung/health-und-status.md), [home-assistant](02-modernisierung/home-assistant.md) |
 | 6 | Neustart des Service aus HA heraus | [home-assistant](02-modernisierung/home-assistant.md#6-neustart-aus-home-assistant-anforderung-6), [datenmodell-und-api](02-modernisierung/datenmodell-und-api.md#6-restart) |
+| 11 | BACnet-Verbindung stabil halten, Bus stilllegen, Vorfälle dauerhaft diagnostizieren | [bacnet-resilienz-und-diagnose](02-modernisierung/bacnet-resilienz-und-diagnose.md), [ADR-016](05-entscheidungen/adr-016-bacnet-busruhe-und-backoff.md), [ADR-017](05-entscheidungen/adr-017-persistente-log-historie.md) |
 
 ---
 

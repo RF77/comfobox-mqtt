@@ -17,8 +17,9 @@ Entscheidungen steht in den [ADRs](../05-entscheidungen/README.md).
 | 7 | *Installation so bequem wie möglich* | SPK per Klick im DSM-Paketcenter → Browser öffnet sich → Getting-Started-Assistent (Portwahl, BACnet-/MQTT-Test, Benutzer + Passwort) | [synology-paketcenter](../03-deployment/synology-paketcenter.md), [ui-angular-optimus §3](ui-angular-optimus.md#3-getting-started-setup-assistent) |
 | 4 | MQTT-Adressen bleiben gleich | **Alle** 127 Topics + `/Set`, `/AsNumber`, `/Special`, `/Connected`, `/Version` bleiben gültig; durch Contract-Test gegen `docs/topics.json` abgesichert | [mqtt-kompatibilitaet](../04-migration/mqtt-kompatibilitaet.md) |
 | 5 | Fehler/Verbindungsprobleme an HA **und** UI | Health-Topic mit LWT, Status-Topics, REST-Health-Endpoint, sichtbarer Fehlerbanner in der UI | [health-und-status](health-und-status.md), [home-assistant](home-assistant.md) |
-| 8 | *Logs direkt in der UI ansehen* | Serilog im Backend + In-Memory-Ringbuffer (1000, konfigurierbar) + Log-Viewer auf der Diagnoseseite | [logging](logging.md), [ADR-011](../05-entscheidungen/adr-011-logging-serilog-und-ringbuffer.md) |
+| 8 | *Logs direkt in der UI ansehen* | Serilog im Backend + In-Memory-Ringbuffer (1000, konfigurierbar) + Log-Viewer auf der Diagnoseseite; **zusätzlich** persistierte Historie ≥ 24 h nach einem Neustart | [logging](logging.md), [bacnet-resilienz-und-diagnose §5.9](bacnet-resilienz-und-diagnose.md#59-persistente-log-historie), [ADR-011](../05-entscheidungen/adr-011-logging-serilog-und-ringbuffer.md), [ADR-017](../05-entscheidungen/adr-017-persistente-log-historie.md) |
 | 6 | Neustart aus HA möglich | `ComfoBox/Command/Restart` (Subscribe) + `POST /api/service/restart` + HA-Button-Entity | [home-assistant](home-assistant.md#6-neustart-aus-home-assistant-anforderung-6) |
+| 11 | *BACnet-Verbindung stabil halten, Bus stilllegen und Vorfälle dauerhaft diagnostizieren* | Reconnect ohne Prozess-Neustart; keine Frames im Backoff/Disabled; BACnet aus der UI aussetzbar; Incident-Snapshots und Diagnose-Export | [bacnet-resilienz-und-diagnose](bacnet-resilienz-und-diagnose.md), [ADR-016](../05-entscheidungen/adr-016-bacnet-busruhe-und-backoff.md), [ADR-017](../05-entscheidungen/adr-017-persistente-log-historie.md) |
 
 ---
 
@@ -32,6 +33,7 @@ Entscheidungen steht in den [ADRs](../05-entscheidungen/README.md).
 | [logging.md](logging.md) | **Logging**: Serilog, In-Memory-Ringbuffer (1000), Log-Viewer in der Web-UI |
 | [mqtt-library-migration.md](mqtt-library-migration.md) | M2Mqtt → MQTTnet, API-Mapping, LWT, Reconnect, TLS, QoS, Payload-Fixes |
 | [bacnet-portierung.md](bacnet-portierung.md) | Portierung des Protokollstacks, Teststrategie, Regressionssicherung |
+| [bacnet-resilienz-und-diagnose.md](bacnet-resilienz-und-diagnose.md) | **Betriebsrobustheit**: Verbindungszustand, Busruhe, gestaffelter Backoff, manuelles Aussetzen, persistente Logs, Incidents, Diagnose-Export |
 | [datenmodell-und-api.md](datenmodell-und-api.md) | Item-Katalog, Typsystem, REST-API, SSE, Validierung, Schreibschutz, Restart |
 | [home-assistant.md](home-assistant.md) | Discovery, Availability, Restart, Payload-Fixes, Migrationshilfen für HA |
 | [health-und-status.md](health-und-status.md) | Health-Checks, Status-Topics, Fehlerpropagation, Persistenz, Alarmierung |

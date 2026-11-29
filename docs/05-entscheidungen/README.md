@@ -34,6 +34,8 @@ ihre Konsequenzen. Ein ADR ist **unveränderlich** – eine geänderte Entscheid
 | [ADR-013](adr-013-vergleich-ohne-geraet.md) | Vergleich ohne Gerät: Simulationsbetrieb im Gateway + Golden-Master-Vergleich | Accepted |
 | [ADR-014](adr-014-topics-v2-namensraum-und-expertenmodus.md) | Topics V2: Namensraum `Status/`/`Config/` und Experten-Modus für neue schreibbare Topics | Accepted |
 | [ADR-015](adr-015-baugruppen-verfuegbarkeit.md) | Baugruppen-Verfügbarkeit statt Energie- und COP-Topics (Typ-Parameter, Sentinel 32767) | Accepted |
+| [ADR-016](adr-016-bacnet-busruhe-und-backoff.md) | BACnet: Busruhe, gestaffelter Backoff und manuelles Aussetzen | Proposed |
+| [ADR-017](adr-017-persistente-log-historie.md) | Persistente Log-Historie und Incident-Snapshots für die Web-UI | Proposed |
 
 ## 3. Offene Entscheidungen (noch kein ADR)
 

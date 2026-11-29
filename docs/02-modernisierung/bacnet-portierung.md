@@ -191,16 +191,22 @@ private async Task SafeClosePortAsync()
 
 ```
 ConnectAsync()
-  └─ Wiederholungsschleife mit Backoff (1s, 2s, 4s, … max 30s)
+  └─ Wiederholungsschleife mit Backoff (5 s, 10 s, 20 s, … max 300 s, mit Jitter)
        ├─ Port öffnen
-       ├─ WhoIs senden
-       ├─ auf IAm der MasterId warten (Timeout = MqttNoResponseTimeout / Options.ResponseTimeout)
-       ├─ Erfolg → Gerät registrieren, Health = Online, Schleife verlassen
-       └─ Fehler → Health = Degraded, Protokollieren, weiter mit Backoff
+       ├─ Probe: WhoIs + eine bestätigte ReadProperty
+       ├─ Erfolg → Zustand Online, Health = Online, Schleife verlassen
+       └─ Fehler → Port schließen, Zustand Backoff, Health = Degraded
 ```
 
 **Wichtig:** Ein BACnet-Fehler darf den MQTT-Teil **nicht** killen (behebt Befund A7).
 Der MQTT-Teil läuft unabhängig weiter und publiziert `Status/Health = degraded`.
+
+> **Verbindliche Details:** Die hier gezeigte Schleife ist die Kurzform. Die
+> tatsächliche Zustandsmaschine, die Busruhe (keine Frames im Backoff), der
+> Reset erst nach stabilem `Online`, das manuelle Aussetzen und die
+> Diagnose-Artefakte stehen in
+> [bacnet-resilienz-und-diagnose.md](bacnet-resilienz-und-diagnose.md) und
+> [ADR-016](../05-entscheidungen/adr-016-bacnet-busruhe-und-backoff.md).
 
 ## 7. Timeout-Konfiguration
 
@@ -223,6 +229,12 @@ using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(options.ItemTimeoutMs));
 await transport.ReadPropertyAsync(request, timeoutCts.Token);
 ````
+
+> **Befund B12:** Ein äußeres `ItemTimeout` von 3000 ms bricht den Lesevorgang ab,
+> bevor `Retries = 3` wirken kann. Im Soll gibt es **ein** Zeitbudget pro Item:
+> `ItemTimeoutMs` ist die Obergrenze für **alle** Versuche zusammen; der Client
+> bekommt einen entsprechend kleineren Versuchstimeout. Details:
+> [bacnet-resilienz-und-diagnose.md §5.5](bacnet-resilienz-und-diagnose.md#55-polling-gate-und-health).
 
 ## 8. Teststrategie (der entscheidende Punkt)
 

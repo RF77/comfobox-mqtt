@@ -181,8 +181,12 @@ internal sealed class HealthReporter(
 |---|---|---|---|
 | `bacnet_port_open_failed` | error | Port nicht öffnbar | degraded |
 | `bacnet_no_iam` | warning | kein `IAm` innerhalb Timeout | degraded |
-| `bacnet_read_timeout` | warning | Read > Timeout | degraded (3× in Folge → unhealthy) |
+| `bacnet_probe_timeout` | warning | Probe nach dem Port-Öffnen ohne Erfolg | degraded → Backoff |
+| `bacnet_bus_silence` | warning | kein erfolgreicher Zugriff innerhalb `BusSilenceTimeout` | degraded → Backoff |
+| `bacnet_read_timeout` | warning | Read > Timeout | degraded |
 | `bacnet_write_failed` | error | Write abgelehnt | degraded |
+| `bacnet_disabled` | info | BACnet wurde ausgesetzt | degraded (bewusste Wartung) |
+| `bacnet_address_conflict` | warning | `StationsSeen` enthält die eigene Adresse | degraded + Hinweis |
 | `mqtt_connect_failed` | error | Broker nicht erreichbar | degraded → offline nach 60 s |
 | `mqtt_publish_failed` | warning | Publish nicht möglich | degraded |
 | `write_limit_exceeded` | warning | 24-h-Limit erreicht | degraded |
@@ -207,6 +211,16 @@ internal sealed class HealthReporter(
 | `GET /api/diagnostics/bacnet` | **Bus-Analyse**: Token-Umlauf auf dem MS/TP-Bus |
 | `POST /api/diagnostics/bacnet/observe` | Beobachtung starten (3 … 300 s) |
 | `DELETE /api/diagnostics/bacnet/observe` | Beobachtung beenden, Polling läuft weiter |
+| `POST /api/service/bacnet/disable` | BACnet aussetzen (Administrator) – siehe [bacnet-resilienz-und-diagnose.md §5.6](bacnet-resilienz-und-diagnose.md#56-manuelles-aussetzen-und-einschalten) |
+| `POST /api/service/bacnet/enable` | BACnet wieder einschalten (Administrator) |
+| `POST /api/service/bacnet/restart` | Port neu aufbauen, Backoff zurücksetzen (Administrator) |
+| `GET /api/diagnostics/logs/history` | persistierte Logs (≥ 24 h, siehe [logging.md §6.5](logging.md#65-persistierte-historie)) |
+| `GET /api/diagnostics/incidents` | Incident-Liste |
+| `GET /api/diagnostics/export` | Diagnose-ZIP (Administrator) |
+
+> **Steuernde Endpunkte** (`reconnect/*`, `bacnet/observe`, `bacnet/disable|enable|restart`,
+> `DELETE /api/diagnostics/logs`, Export) verlangen **Administratorrechte**. Das ist eine
+> bewusste Härtung gegenüber dem bisherigen Stand.
 
 ### 6.1 Bus-Analyse (nur lesend)
 
@@ -219,6 +233,13 @@ schreibt keine Werte.
 > Betrieb – die Zustände werden in einen allokationsfreien Ringpuffer
 > geschrieben und **außerhalb** des Bus-Takts ausgewertet. Ein Log-Eintrag
 > im Hot-Path würde den Token verlieren und den Bus zum Erliegen bringen.
+
+> **Verbindungszustand (ADR-016):** `Status/Bacnet` und `GET /api/status`
+> tragen zusätzlich `enabled`, `state`, `since`, `lastSuccessAt`,
+> `nextRetryAt`, `retryAttempt`, `lastErrorMessage`, `thisStation`,
+> `maxMaster`, `txFrames` und `rxFrames`. `connected` bedeutet jetzt
+> `state == Online` – nicht mehr „Port offen". Details:
+> [bacnet-resilienz-und-diagnose.md §5.8](bacnet-resilienz-und-diagnose.md#58-health-mqtt-und-home-assistant).
 
 Beispiel:
 

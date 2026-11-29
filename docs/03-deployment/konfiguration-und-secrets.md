@@ -149,6 +149,33 @@ für den Produktivbetrieb.
 > sie anzeigen kann. `Capacity: 0` schaltet ihn ab.
 > → [logging.md §8](../02-modernisierung/logging.md#8-konfiguration)
 
+### 3.1 Neue Schlüssel für Betriebsrobustheit und Diagnose
+
+Diese Schlüssel kommen mit
+[bacnet-resilienz-und-diagnose.md](../02-modernisierung/bacnet-resilienz-und-diagnose.md)
+und [ADR-016](../05-entscheidungen/adr-016-bacnet-busruhe-und-backoff.md) /
+[ADR-017](../05-entscheidungen/adr-017-persistente-log-historie.md) hinzu:
+
+| Schlüssel | Default | Bedeutung |
+|---|---|---|
+| `Bacnet:Enabled` | `true` | BACnet aktiv; wird beim Aussetzen/Einschalten persistiert |
+| `Bacnet:Reconnect:InitialDelaySeconds` | `5` | erster Reconnect-Abstand |
+| `Bacnet:Reconnect:MaxDelaySeconds` | `300` | Obergrenze des Backoffs |
+| `Bacnet:Reconnect:ResetAfterSeconds` | `300` | stabile Online-Zeit vor dem Reset |
+| `Bacnet:Reconnect:JitterPercent` | `20` | Jitter gegen Gleichlauf |
+| `Bacnet:ProbeTimeoutSeconds` | `20` | Probe nach dem Port-Öffnen |
+| `Bacnet:BusSilenceTimeoutSeconds` | `180` | Zeit ohne Erfolg bis `Backoff` |
+| `Bacnet:AdapterEcho` | `false` | Adapter spiegelt eigene Frames |
+| `Logging:RetainedFileCount` | `14` | Minimum **2** (garantiert 24 h) |
+| `Logging:History:MaxEntries` | `2000` | Obergrenze je History-Anfrage |
+| `Diagnostics:Incidents:RetentionDays` | `30` | Aufbewahrung der Incident-Dateien |
+| `Diagnostics:BusMetrics:RetentionDays` | `3` | Aufbewahrung der Bus-Metriken |
+
+> **Ablage:** In Compose, SPK und HA-Add-on liegen die Logs unter dem
+> persistenten Datenverzeichnis (`/var/lib/comfobox/logs` bzw. `/data/logs`).
+> Das HA-Add-on setzt den Pfad automatisch; `/var/log` ist dort **nicht**
+> persistent.
+
 ## 4. Secrets
 
 | Secret | Quelle | Bemerkung |

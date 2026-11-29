@@ -49,6 +49,11 @@ Die letzte Regel ist die Brücke zum Altbestand: Der Fehler-Ringpuffer aus
 [health-und-status.md §4](health-und-status.md#4-fehler-sammlung) (letzte **50** Fehler) und
 der Log-Ringpuffer (letzte **1000** Einträge) sind **zwei verschiedene** Dinge – siehe §5.
 
+> **Erweiterung (ADR-017):** Der Ringpuffer bleibt flüchtig. Für die Historie über
+> einen Neustart hinweg liest die UI zusätzlich die rollierenden JSONL-Dateien.
+> Die vollständige Spec steht in
+> [bacnet-resilienz-und-diagnose.md §5.9](bacnet-resilienz-und-diagnose.md#59-persistente-log-historie).
+
 ---
 
 ## 3. Serilog-Konfiguration
@@ -293,7 +298,7 @@ Zwei ähnliche Dinge – bewusst getrennt:
 | Kapazität | 50 | 1000 (konfigurierbar) |
 | Zweck | Health-Status, Alarmierung | Diagnose, „was passiert gerade?" |
 | Verbraucher | `/api/diagnostics/errors`, `ComfoBox/Status/Errors` | `/api/diagnostics/logs`, Log-Viewer |
-| Persistenz | nein | nein |
+| Persistenz | nein | Ringpuffer: nein · Datei-Historie: **ja** ([ADR-017](../05-entscheidungen/adr-017-persistente-log-historie.md)) |
 
 > **Regel:** Jeder Eintrag im Fehler-Ringpuffer erzeugt **zusätzlich** einen
 > Log-Eintrag – aber **nicht** umgekehrt. Sonst wäre der Fehlerpuffer redundant.
@@ -306,9 +311,11 @@ Zwei ähnliche Dinge – bewusst getrennt:
 
 | Methode | Route | Zweck | Response |
 |---|---|---|---|
-| `GET` | `/api/diagnostics/logs` | Log-Einträge (gefiltert) | `LogEntryDto[]` |
+| `GET` | `/api/diagnostics/logs` | Log-Einträge aus dem Ringpuffer (gefiltert) | `LogEntryDto[]` |
 | `GET` | `/api/diagnostics/logs/stream` | **Live-Tail** per SSE | `text/event-stream` |
-| `DELETE` | `/api/diagnostics/logs` | Puffer leeren | `204` |
+| `GET` | `/api/diagnostics/logs/history` | **persistierte** Einträge (≥ 24 h, siehe [§5.9](bacnet-resilienz-und-diagnose.md#59-persistente-log-historie)) | `LogHistoryDto` |
+| `GET` | `/api/diagnostics/export` | Diagnose-ZIP (Administrator) | `application/zip` |
+| `DELETE` | `/api/diagnostics/logs` | Puffer leeren (Administrator) | `204` |
 
 ### 6.2 `GET /api/diagnostics/logs`
 
@@ -369,7 +376,17 @@ data: {"timestamp":"2026-10-31T14:23:09.400+01:00","level":"Error","source":"…
 
 ### 6.4 `DELETE /api/diagnostics/logs`
 
-Leert den Puffer. Wird im UI als „Protokoll leeren" angeboten. Antwort: `204 No Content`.
+Leert den **Ringpuffer** (nicht die Datei-Historie). Wird im UI als
+„Protokoll leeren" angeboten und verlangt Administratorrechte.
+Antwort: `204 No Content`.
+
+### 6.5 Persistierte Historie
+
+`GET /api/diagnostics/logs/history` liest die rollierenden JSONL-Dateien,
+filtert und redigiert sie. Der Log-Viewer bietet dafür den Modus
+„Persistiert (24 h)". Details, Grenzen und Parser-Regeln:
+[bacnet-resilienz-und-diagnose.md §5.9](bacnet-resilienz-und-diagnose.md#59-persistente-log-historie),
+[ADR-017](../05-entscheidungen/adr-017-persistente-log-historie.md).
 
 ---
 
@@ -434,7 +451,7 @@ Reiter „Protokoll".
 | Schlüssel | Typ | Standard | Bedeutung |
 |---|---|---|---|
 | `Logging:Level` | `string` | `Information` | globaler Minimal-Level |
-| `Logging:Directory` | `string` | `/var/log/comfobox` | Verzeichnis der Datei-Sink |
+| `Logging:Directory` | `string` | `/var/log/comfobox` | Verzeichnis der Datei-Sink; **muss persistent sein**. HA-Add-on: `/data/logs` (siehe [ADR-017](../05-entscheidungen/adr-017-persistente-log-historie.md)) |
 | `Logging:RingBuffer:Capacity` | `int` | `1000` | Anzahl Einträge im Ringpuffer, `0` = aus |
 | `Logging:RingBuffer:MinimumLevel` | `string` | `Information` | Level, ab dem in den Puffer geschrieben wird |
 
@@ -498,8 +515,10 @@ allokiert). Der Log-Viewer bietet deshalb **keinen** Regler dafür an – nur de
 - [ ] Secrets werden vor dem Speichern maskiert
 - [ ] `GET /api/diagnostics/logs` liefert gefilterte Einträge (Level, Quelle, Text, Zeit, Limit)
 - [ ] `GET /api/diagnostics/logs/stream` liefert Live-Einträge per SSE
-- [ ] `DELETE /api/diagnostics/logs` leert den Puffer
+- [ ] `DELETE /api/diagnostics/logs` leert den Puffer (Administrator)
+- [ ] `GET /api/diagnostics/logs/history` liest die persistierten JSONL-Dateien, filtert und redigiert
 - [ ] Der Log-Viewer in der Diagnoseseite zeigt Live- und historische Einträge mit Filtern
+- [ ] Der Log-Viewer bietet den Modus „Persistiert (24 h)" und zeigt nach einem Neustart die Historie
 - [ ] Export der gefilterten Einträge als Datei funktioniert
 - [ ] Unit-Test: Ringpuffer überschreibt den ältesten Eintrag, ohne Fehler
 - [ ] Unit-Test: `Capacity = 0` deaktiviert den Puffer

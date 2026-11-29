@@ -239,13 +239,20 @@ Basis-URL: `/api`. Authentifizierung: **optional** (siehe
 | `GET` | `/api/config/serial-ports` | Erkannte serielle Ports (Hotplug) | `SerialPort[]` |
 | `POST` | `/api/config/bacnet/test` | Seriellen Port prüfen | `TestResult` |
 | `PUT` | `/api/config/bacnet` | **Schnittstelle umstellen – wirkt sofort** | `204` |
-| `POST` | `/api/service/restart` | **Service neu starten** | `202` |
-| `POST` | `/api/service/reconnect/bacnet` | BACnet neu verbinden | `202` |
-| `POST` | `/api/service/reconnect/mqtt` | MQTT neu verbinden (`409 mqtt_disabled`, wenn MQTT aus ist) | `202` |
+| `POST` | `/api/service/restart` | **Service neu starten** (Administrator) | `202` |
+| `POST` | `/api/service/reconnect/bacnet` | BACnet-Port neu aufbauen (Alias für `bacnet/restart`, Administrator) | `202` |
+| `POST` | `/api/service/reconnect/mqtt` | MQTT neu verbinden (`409 mqtt_disabled`, wenn MQTT aus ist; Administrator) | `202` |
+| `POST` | `/api/service/bacnet/restart` | BACnet-Port neu aufbauen, Backoff zurücksetzen (Administrator) | `202` |
+| `POST` | `/api/service/bacnet/disable` | BACnet aussetzen – keine Frames mehr (Administrator) | `200` |
+| `POST` | `/api/service/bacnet/enable` | BACnet wieder einschalten (Administrator) | `200` |
 | `GET` | `/api/diagnostics/errors` | Letzte Fehler (Ringpuffer) | `ErrorEntry[]` |
 | `GET` | `/api/diagnostics/logs` | **Log-Einträge** (Ringpuffer, gefiltert) | `LogEntryDto[]` |
 | `GET` | `/api/diagnostics/logs/stream` | **Live-Log-Tail** per SSE | `text/event-stream` |
-| `DELETE` | `/api/diagnostics/logs` | Log-Puffer leeren | `204` |
+| `GET` | `/api/diagnostics/logs/history` | **Persistierte Logs** (≥ 24 h, siehe [§5.9](bacnet-resilienz-und-diagnose.md#59-persistente-log-historie)) | `LogHistoryDto` |
+| `DELETE` | `/api/diagnostics/logs` | Log-Puffer leeren (Administrator) | `204` |
+| `GET` | `/api/diagnostics/incidents` | Incident-Liste | `IncidentSummaryDto[]` |
+| `GET` | `/api/diagnostics/incidents/{id}` | Incident-Snapshot | `IncidentDto` |
+| `GET` | `/api/diagnostics/export` | Diagnose-ZIP (Administrator) | `application/zip` |
 | `GET` | `/api/diagnostics/writes` | Schreibzähler-Historie | `WriteStats` |
 | `GET` | `/api/diagnostics/bacnet` | **Bus-Analyse** (Token-Umlauf, nur lesend) | `BacnetAnalysisDto` |
 | `POST` | `/api/diagnostics/bacnet/observe` | Beobachtung starten (3 … 300 s) | `BacnetAnalysisDto` |
