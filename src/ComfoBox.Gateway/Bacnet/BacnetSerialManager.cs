@@ -37,7 +37,7 @@ public sealed class BacnetSerialManager
 
     private readonly ConfigStore _config;
     private readonly SerialPortSettings _settings;
-    private readonly IBacnetClient _client;
+    private readonly BacnetConnectionController _connection;
     private readonly BacnetDevice _device;
     private readonly IHealthReporter _health;
     private readonly ISerialDeviceProbe _probe;
@@ -48,7 +48,7 @@ public sealed class BacnetSerialManager
     /// </summary>
     /// <param name="config">Die Konfiguration.</param>
     /// <param name="settings">Die aktuellen Parameter der Schnittstelle.</param>
-    /// <param name="client">Der BACnet-Client (für den Neuaufbau).</param>
+    /// <param name="connection">Der Verbindungszustand (für den Neuaufbau).</param>
     /// <param name="device">Das BACnet-Gerät (für den Zustand).</param>
     /// <param name="health">Der Health-Reporter.</param>
     /// <param name="probe">Die Geräte-Erkennung (für die Fehlerdiagnose).</param>
@@ -56,7 +56,7 @@ public sealed class BacnetSerialManager
     public BacnetSerialManager(
         ConfigStore config,
         SerialPortSettings settings,
-        IBacnetClient client,
+        BacnetConnectionController connection,
         BacnetDevice device,
         IHealthReporter health,
         ISerialDeviceProbe probe,
@@ -64,7 +64,7 @@ public sealed class BacnetSerialManager
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(health);
         ArgumentNullException.ThrowIfNull(probe);
@@ -72,7 +72,7 @@ public sealed class BacnetSerialManager
 
         _config = config;
         _settings = settings;
-        _client = client;
+        _connection = connection;
         _device = device;
         _health = health;
         _probe = probe;
@@ -212,8 +212,10 @@ public sealed class BacnetSerialManager
         // 2. Zur Laufzeit übernehmen.
         _settings.Update(port, baudrate);
 
-        // 3. Die Verbindung neu aufbauen - ohne Neustart.
-        _client.RequestReconnect();
+        // 3. Die Verbindung neu aufbauen - ohne Neustart. Ist BACnet
+        //    ausgesetzt, passiert bewusst nichts: der neue Port wirkt beim
+        //    nächsten Einschalten.
+        _connection.RequestReconnect();
 
         _logger.LogInformation(
             "Die serielle Schnittstelle wurde umgestellt: {PreviousPort} @ {PreviousBaudrate} -> {Port} @ {Baudrate}.",

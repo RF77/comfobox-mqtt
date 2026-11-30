@@ -51,6 +51,37 @@ public sealed class BacnetTimeoutException : BacnetException
 }
 
 /// <summary>
+/// Die Gegenstelle ist nicht erreichbar - der Transport hat den Frame
+/// **nicht** angenommen.
+/// </summary>
+/// <remarks>
+/// Der Unterschied zu <see cref="BacnetTimeoutException"/> ist wichtig: ein
+/// Timeout bedeutet „gesendet, keine Antwort". Diese Ausnahme bedeutet „nicht
+/// gesendet" - ein Wiederholungsversuch ist sinnlos und würde nur die
+/// Wartezeit verlängern (Busruhe, → ADR-016).
+/// </remarks>
+public sealed class BacnetDisconnectedException : BacnetException
+{
+    /// <summary>
+    /// Erzeugt die Ausnahme.
+    /// </summary>
+    public BacnetDisconnectedException()
+        : base("Der BACnet-Bus ist nicht verbunden - der Frame wurde nicht gesendet.")
+    {
+    }
+
+    /// <summary>
+    /// Erzeugt die Ausnahme mit innerer Ausnahme.
+    /// </summary>
+    /// <param name="message">Die Meldung.</param>
+    /// <param name="innerException">Die innere Ausnahme.</param>
+    public BacnetDisconnectedException(string message, Exception innerException)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>
 /// Die Gegenstelle hat mit einem BACnet-Error-PDU geantwortet.
 /// </summary>
 public sealed class BacnetDeviceErrorException : BacnetException

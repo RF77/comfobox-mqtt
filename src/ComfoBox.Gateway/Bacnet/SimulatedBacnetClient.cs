@@ -134,6 +134,18 @@ public sealed class SimulatedBacnetClient : IBacnetClient
     }
 
     /// <inheritdoc />
+    public Task<bool> ProbeAsync(
+        BacnetAddress address,
+        BacnetObjectId objectId,
+        int timeoutMs,
+        CancellationToken cancellationToken)
+    {
+        // Es gibt keine Leitung, die antworten könnte - die Simulation gilt
+        // als sofort erreichbar.
+        return Task.FromResult(true);
+    }
+
+    /// <inheritdoc />
     public Task<IList<BacnetValue>> ReadPropertyAsync(
         BacnetAddress address,
         BacnetObjectId objectId,

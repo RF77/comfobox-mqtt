@@ -1,5 +1,6 @@
 using ComfoBox.Bacnet;
 using ComfoBox.Bacnet.Serial;
+using ComfoBox.Bacnet.Serialize;
 using ComfoBox.Domain.Items;
 using ComfoBox.Gateway.Bacnet;
 using ComfoBox.Gateway.Configuration;
@@ -9,6 +10,7 @@ using ComfoBox.Gateway.Health;
 using ComfoBox.Gateway.Logging;
 using ComfoBox.Gateway.Mqtt;
 using ComfoBox.Gateway.Protection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 
 namespace ComfoBox.Gateway;
@@ -62,6 +64,10 @@ public static class GatewayServiceCollectionExtensions
             .Validate(
                 o => BacnetOptions.IsAllowedBaudrate(o.Baudrate),
                 $"Bacnet:Baudrate muss einer der folgenden Werte sein: {string.Join(", ", BacnetOptions.AllowedBaudrates)}.")
+            .Validate(
+                o => BacnetOptions.TryValidateStations(o, out _),
+                "Bacnet:ThisStation und Bacnet:MaxMaster sind unplausibel. ThisStation darf nicht gleich DeviceId "
+                + "sein, und MaxMaster muss mindestens ThisStation und DeviceId abdecken.")
             .ValidateOnStart();
 
         services.AddOptions<MqttOptions>()
@@ -149,6 +155,20 @@ public static class GatewayServiceCollectionExtensions
 
             return new WriteCounter(path, options.MaxWritesPer24h, sp.GetRequiredService<TimeProvider>());
         });
+
+        // Der Verbindungszustand des BACnet-Busses (→ ADR-016, E1). Er wird
+        // sowohl vom Transport als auch vom Gateway-Controller benutzt - es
+        // gibt bewusst nur **einen** Zustand.
+        services.AddSingleton(sp => new BacnetConnectionMonitor(sp.GetRequiredService<TimeProvider>()));
+
+        // Die persistente Konfiguration (Bacnet:Enabled). Sie wird auch von
+        // der API gebraucht - deshalb TryAddSingleton: es darf nur **eine**
+        // Instanz geben, sonst sieht der eine Teil die Schreibvorgänge des
+        // anderen nicht (der Store hält einen In-Memory-Cache).
+        services.TryAddSingleton(sp => new ConfigStore(
+            dataDirectory,
+            sp.GetRequiredService<TimeProvider>()));
+
         services.AddSingleton<IBacnetClient>(sp =>
         {
             var options = sp.GetRequiredService<IOptions<BacnetOptions>>().Value;
@@ -186,10 +206,17 @@ public static class GatewayServiceCollectionExtensions
                 {
                     ThisStation = (short)options.ThisStation,
                     MaxMaster = (byte)options.MaxMaster,
+                    ReconnectDelay = TimeSpan.FromSeconds(options.Reconnect.InitialDelaySeconds),
+                    MaxReconnectDelay = TimeSpan.FromSeconds(options.Reconnect.MaxDelaySeconds),
+                    ReconnectJitterPercent = options.Reconnect.JitterPercent,
+                    StableOnlineResetAfter = TimeSpan.FromSeconds(options.Reconnect.ResetAfterSeconds),
+                    ProbeTimeout = TimeSpan.FromSeconds(options.ProbeTimeoutSeconds),
+                    BusSilenceTimeout = TimeSpan.FromSeconds(options.BusSilenceTimeoutSeconds),
                     Serial = serial,
                 },
                 sp.GetRequiredService<ILogger<BacnetMstpTransport>>(),
-                sp.GetRequiredService<MstpEventRecorder>());
+                sp.GetRequiredService<MstpEventRecorder>(),
+                sp.GetRequiredService<BacnetConnectionMonitor>());
 
             var client = new BacnetClient(transport, sp.GetRequiredService<ILogger<BacnetClient>>())
             {
@@ -198,8 +225,34 @@ public static class GatewayServiceCollectionExtensions
                 WritePriority = (uint)options.WritePriority,
             };
 
+            // Die Probe ist der einzige Beweis, dass der Bus antwortet: ein
+            // WhoIs plus eine bestätigte ReadProperty auf ein bekanntes Item
+            // (→ ADR-016, E3). Ohne sie würde der Gateway nach dem Öffnen
+            // blind senden.
+            var runtime = sp.GetRequiredService<BacnetRuntimeSettings>();
+            var catalog = sp.GetRequiredService<IItemCatalog>().All;
+            var probeItem = catalog.FirstOrDefault(static item => item.Priority == RefreshPriority.Once)
+                ?? (catalog.Count > 0 ? catalog[0] : null);
+
+            if (probeItem is not null)
+            {
+                var probeObject = new BacnetObjectId(
+                    BacnetObjectTypes.OBJECT_ANALOG_VALUE,
+                    (uint)probeItem.BacnetObjectId);
+
+                transport.Probe = cancellationToken => client.ProbeAsync(
+                    runtime.DeviceAddress,
+                    probeObject,
+                    options.ProbeTimeoutSeconds * 1000,
+                    cancellationToken);
+            }
+
             return client;
         });
+
+        // Der Verbindungs-Controller: Zustand, Enabled-Persistenz, Health und
+        // das Aussetzen/Einschalten (→ ADR-016, E4).
+        services.AddSingleton<BacnetConnectionController>();
         services.AddSingleton<BacnetDevice>();
 
         // Der Ringpuffer der MS/TP-Ereignisse. Er wird vom Zustandsautomaten
@@ -217,6 +270,9 @@ public static class GatewayServiceCollectionExtensions
 
         if (startBackgroundServices)
         {
+            // Der Controller startet **vor** dem Polling: er öffnet den Port
+            // und führt die Probe aus. Das Polling wartet auf „Online".
+            services.AddHostedService(sp => sp.GetRequiredService<BacnetConnectionController>());
             services.AddHostedService(sp => sp.GetRequiredService<BacnetPollingService>());
             services.AddHostedService(sp => sp.GetRequiredService<BacnetBusAnalyzer>());
         }

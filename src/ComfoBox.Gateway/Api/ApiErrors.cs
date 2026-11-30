@@ -59,7 +59,8 @@ public static class ApiErrors
     private static string SeverityOf(string code) => code switch
     {
         "invalid_request" or "invalid_value" or "invalid_type" or "value_out_of_range" => "info",
-        "read_only" or "expert_mode_required" or "write_limit_exceeded" => "warning",
+        "read_only" or "expert_mode_required" or "write_limit_exceeded"
+            or "bacnet_disabled" or "bacnet_not_online" => "warning",
         _ => "error",
     };
 }

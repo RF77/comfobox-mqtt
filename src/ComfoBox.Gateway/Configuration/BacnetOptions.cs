@@ -18,6 +18,56 @@ public sealed class BacnetOptions
     public static readonly int[] AllowedBaudrates = [9600, 19200, 38400, 57600, 76800, 115200];
 
     /// <summary>
+    /// Ist BACnet aktiv?
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Der Wert wird in der <c>config.json</c> unter <c>Bacnet:Enabled</c>
+    /// persistiert und überlebt einen Neustart. Ein Wartungsschalter, der sich
+    /// nach einem Container-Neustart selbst wieder einschaltet, wäre eine
+    /// Falle (→ ADR-016, E4).
+    /// </para>
+    /// <para>
+    /// Bei <c>false</c> ist der Port geschlossen, es wird nicht gepollt, und
+    /// Schreibversuche werden mit <c>409 bacnet_disabled</c> abgelehnt -
+    /// **ohne** den Schreibzähler zu verbrauchen.
+    /// </para>
+    /// </remarks>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>
+    /// Die Reconnect- und Probe-Zeiten.
+    /// </summary>
+    public BacnetReconnectOptions Reconnect { get; init; } = new();
+
+    /// <summary>
+    /// Zeitfenster der Verbindungsprobe nach dem Öffnen des Ports.
+    /// </summary>
+    /// <remarks>
+    /// Das Öffnen des Ports ist kein Beweis: erst ein IAm oder eine
+    /// bestätigte ReadProperty-Antwort macht den Bus „Online".
+    /// </remarks>
+    [Range(1, 300)]
+    public int ProbeTimeoutSeconds { get; init; } = 20;
+
+    /// <summary>
+    /// Zeit ohne bestätigten Zugriff, nach der ein Online-Bus in den Backoff
+    /// geht.
+    /// </summary>
+    [Range(10, 3600)]
+    public int BusSilenceTimeoutSeconds { get; init; } = 180;
+
+    /// <summary>
+    /// Spiegelt der Adapter die eigenen Frames?
+    /// </summary>
+    /// <remarks>
+    /// Wird für den Adresskonflikt-Hinweis der Diagnose gebraucht: erscheint
+    /// die eigene MSTP-Adresse in den beobachteten Stationen, ist sie
+    /// doppelt belegt - es sei denn, der Adapter spiegelt nur.
+    /// </remarks>
+    public bool AdapterEcho { get; init; }
+
+    /// <summary>
     /// Der serielle Port, z. B. <c>COM3</c> oder <c>/dev/ttyUSB0</c>.
     /// </summary>
     [Required]
@@ -117,4 +167,75 @@ public sealed class BacnetOptions
     /// </summary>
     /// <param name="baudrate">Die zu prüfende Baudrate.</param>
     public static bool IsAllowedBaudrate(int baudrate) => Array.IndexOf(AllowedBaudrates, baudrate) >= 0;
+
+    /// <summary>
+    /// Prüft die MSTP-Adressen gegeneinander.
+    /// </summary>
+    /// <param name="options">Die Einstellungen.</param>
+    /// <param name="error">Die Fehlermeldung (oder <c>null</c>).</param>
+    /// <returns><c>true</c>, wenn die Adressen plausibel sind.</returns>
+    /// <remarks>
+    /// <para>
+    /// <c>ThisStation</c> darf nicht gleich <c>DeviceId</c> sein - sonst
+    /// kollidiert der Gateway mit der MAC-Adresse der ComfoBox.
+    /// </para>
+    /// <para>
+    /// <c>MaxMaster</c> muss mindestens <c>ThisStation</c> und
+    /// <c>DeviceId</c> abdecken: der Ring läuft nur bis zu dieser Adresse.
+    /// Die Werte werden **geprüft**, aber nicht automatisch geändert - alle
+    /// Master im Segment müssen denselben <c>MaxMaster</c> verwenden.
+    /// </para>
+    /// </remarks>
+    public static bool TryValidateStations(BacnetOptions options, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (options.ThisStation == options.DeviceId)
+        {
+            error = "Bacnet:ThisStation darf nicht der MAC-Adresse der ComfoBox (Bacnet:DeviceId) entsprechen.";
+            return false;
+        }
+
+        if (options.MaxMaster < options.ThisStation)
+        {
+            error = "Bacnet:MaxMaster muss mindestens Bacnet:ThisStation entsprechen.";
+            return false;
+        }
+
+        if (options.MaxMaster < options.DeviceId)
+        {
+            error = "Bacnet:MaxMaster muss mindestens Bacnet:DeviceId entsprechen.";
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+}
+
+/// <summary>
+/// Die Reconnect-Zeiten der BACnet-Verbindung.
+/// </summary>
+/// <remarks>
+/// Die Zeiten wirken nach einem Neustart. Der Backoff wächst gestaffelt
+/// (5 s → 10 s → … → 300 s) und wird erst nach einer stabilen Online-Phase
+/// zurückgesetzt (→ ADR-016, E2).
+/// </remarks>
+public sealed class BacnetReconnectOptions
+{
+    /// <summary>Wartezeit vor dem ersten Reconnect-Versuch in Sekunden.</summary>
+    [Range(1, 300)]
+    public int InitialDelaySeconds { get; init; } = 5;
+
+    /// <summary>Obergrenze des Backoffs in Sekunden.</summary>
+    [Range(10, 3600)]
+    public int MaxDelaySeconds { get; init; } = 300;
+
+    /// <summary>Stabile Online-Zeit vor dem Zurücksetzen des Zählers in Sekunden.</summary>
+    [Range(30, 7200)]
+    public int ResetAfterSeconds { get; init; } = 300;
+
+    /// <summary>Streuung des Reconnect-Abstands in Prozent (0–50).</summary>
+    [Range(0, 50)]
+    public int JitterPercent { get; init; } = 20;
 }

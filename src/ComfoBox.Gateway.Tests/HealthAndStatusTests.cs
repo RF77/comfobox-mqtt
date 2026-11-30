@@ -1,9 +1,12 @@
+using ComfoBox.Bacnet;
 using ComfoBox.Domain.Items;
+using ComfoBox.Gateway.Bacnet;
 using ComfoBox.Gateway.Configuration;
 using ComfoBox.Gateway.Health;
 using ComfoBox.Gateway.Mqtt;
 using ComfoBox.Gateway.Protection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace ComfoBox.Gateway.Tests;
 
@@ -154,13 +157,30 @@ public sealed class HealthAndStatusTests : IDisposable
             StatusIntervalSeconds = 1,
         };
 
+        var bacnetOptions = Options.Create(new BacnetOptions { Port = "COM3", Baudrate = 38400, DeviceId = 1 });
+        var monitor = new BacnetConnectionMonitor();
+        monitor.SetState(BacnetConnectionState.Online, retryAttempt: 0);
+
+        var connection = new ComfoBox.Gateway.Bacnet.BacnetConnectionController(
+            new FakeBacnetClient(),
+            monitor,
+            new ConfigStore(_directory),
+            _health,
+            new ValueCache(),
+            _errors,
+            bacnetOptions,
+            TimeProvider.System,
+            NullLogger<ComfoBox.Gateway.Bacnet.BacnetConnectionController>.Instance);
+
         return new MqttStatusPublisher(
             new MqttTopicMap(_catalog, "ComfoBox", expertModeEnabled: false),
             _publisher,
             _health,
             _errors,
             _counter,
-            new BacnetOptions { Port = "COM3", Baudrate = 38400, DeviceId = 1 },
+            bacnetOptions.Value,
+            connection,
+            new SerialPortSettings("COM3", 38400),
             options,
             new GatewayOptions { BaseTopic = "ComfoBox", DeviceId = "comfobox1" },
             TimeProvider.System,

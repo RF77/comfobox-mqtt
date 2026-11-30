@@ -74,6 +74,26 @@ public sealed class FakeTransport : IBacnetTransport
     /// <summary>Wie oft wurde ein Neuaufbau angefordert?</summary>
     public int Reconnects { get; private set; }
 
+    /// <summary>Wie viele bestätigte Zugriffe wurden gemeldet?</summary>
+    public int Successes { get; private set; }
+
+    /// <summary>Die gemeldeten Fehler.</summary>
+    public List<string> Failures { get; } = [];
+
+    /// <summary>Der letzte übergebene Probe-Kennzeichner.</summary>
+    public bool LastSendWasProbe { get; private set; }
+
+    /// <inheritdoc />
+    public void ReportBusSuccess() => Successes++;
+
+    /// <inheritdoc />
+    public void ReportBusFailure(string code, string message) => Failures.Add(code);
+
+    /// <summary>
+    /// Wird der nächste Send abgelehnt (Busruhe)?
+    /// </summary>
+    public bool RejectSends { get; set; }
+
     /// <inheritdoc />
     public Task<int> SendAsync(
         byte[] buffer,
@@ -82,8 +102,16 @@ public sealed class FakeTransport : IBacnetTransport
         BacnetAddress address,
         bool waitForTransmission,
         int timeout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool isProbe = false)
     {
+        LastSendWasProbe = isProbe;
+
+        if (RejectSends)
+        {
+            return Task.FromResult(BacnetTransportResults.Disconnected);
+        }
+
         var payload = new byte[dataLength];
         Array.Copy(buffer, offset, payload, 0, dataLength);
 

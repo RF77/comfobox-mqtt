@@ -86,18 +86,31 @@ public interface IHealthCheck
 
 ````json
 {
-  "state": "connected",
+  "state": "online",
   "port": "/dev/ttyUSB0",
   "baudrate": 38400,
-  "masterId": 1,
-  "deviceName": "ELESTA",
-  "lastIAm": "2026-10-31T08:12:40Z",
-  "lastRead": "2026-10-31T08:12:44Z",
-  "readCount": 1842,
-  "errorCount": 3,
-  "consecutiveErrors": 0
+  "deviceId": 1,
+  "simulated": false,
+  "enabled": true,
+  "connected": true,
+  "since": "2026-11-29T22:10:03Z",
+  "lastSuccessAt": "2026-11-29T22:12:40Z",
+  "nextRetryAt": null,
+  "retryAttempt": 0,
+  "lastError": null,
+  "lastErrorMessage": null,
+  "thisStation": 3,
+  "maxMaster": 127,
+  "txFrames": 184230,
+  "rxFrames": 91234
 }
 ````
+
+> **Verbindungszustand (ADR-016):** `state` ist `disabled`, `connecting`,
+> `online`, `degraded`, `backoff` oder `faulted`. `connected` ist
+> `state == online` – nicht mehr „Port offen". `port` ist der **zur Laufzeit
+> aktive** Port. Die Felder sind additiv; `ComfoBox/Connected` bleibt der
+> MQTT-LWT und wird **nicht** für BACnet umgedeutet.
 
 ### JSON-Payload `Status/Mqtt`
 

@@ -11,6 +11,39 @@ die Versionierung an [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Added
+
+- **BACnet-Resilienz P0/P1 (ADR-016).** Das Gateway führt jetzt einen
+  expliziten Verbindungszustand (`disabled`, `connecting`, `online`,
+  `degraded`, `backoff`, `faulted`).
+  - **Busruhe:** Außerhalb von `connecting`/`online`/`degraded` verlässt kein
+    Anwendungsframe den Prozess. `SendAsync` lehnt sonst sofort ab, `ClosePort`
+    leert die Warteschlange und beendet offene Sends.
+  - **Probe:** Nach dem Öffnen des Ports prüft ein `WhoIs` plus eine bestätigte
+    `ReadProperty`, ob die ComfoBox antwortet. Erst danach ist der Bus
+    `online`.
+  - **Gestaffelter Backoff** mit Jitter: 5 s → 10 s → … → 300 s. Der Zähler
+    wird erst nach 300 s stabilem `online` (mindestens fünf bestätigte
+    Zugriffe) zurückgesetzt - nicht mehr beim Öffnen des Ports.
+  - **Polling-Gate:** Das Polling startet den Client nicht mehr selbst, wartet
+    auf `online` und bricht einen laufenden Zyklus beim Zustandswechsel ab.
+    Health kommt aus dem Ergebnis des Zyklus, nicht aus „Zyklus zu Ende".
+  - **Steuerung:** `POST /api/service/bacnet/disable`, `…/enable` und
+    `…/restart`; `POST /api/service/reconnect/bacnet` ist der Alias für
+    `restart` und baut den Port wirklich neu auf (vorher: nur ein `WhoIs`).
+    `Bacnet:Enabled` wird in der `config.json` persistiert und überlebt einen
+    Neustart.
+  - **Status:** `GET /api/status` und `ComfoBox/Status/Bacnet` sind additiv um
+    `enabled`, `state`, `since`, `lastSuccessAt`, `nextRetryAt`,
+    `retryAttempt`, `lastErrorMessage`, `thisStation`, `maxMaster`, `txFrames`
+    und `rxFrames` erweitert. `connected` bedeutet jetzt `state == online`.
+  - **Schreibschutz:** Bei ausgesetztem oder nicht verbundenem BACnet werden
+    Schreibversuche mit `409 bacnet_disabled` bzw. `409 bacnet_not_online`
+    abgelehnt - **ohne** den 24-h-Schreibzähler zu verbrauchen.
+  - **UI:** Dashboard und Diagnose zeigen den Zustand, den nächsten Versuch
+    und den letzten Erfolg; Aussetzen/Einschalten/Neu verbinden sind als
+    Aktionen verfügbar.
+
 ### Changed
 
 - **Abhängigkeiten aktualisiert (2026-11-19).**
@@ -30,9 +63,27 @@ die Versionierung an [Semantic Versioning](https://semver.org/lang/de/).
     `action-gh-release@v3` sowie Docker-Actions `qemu@v4`, `buildx@v4`,
     `login@v4`, `metadata@v6`, `build-push@v7`. Node **26** in Workflows
     und im Image-Build (`node:26-alpine`).
+- **Steuernde Endpunkte verlangen Administratorrechte** (bewusste Härtung):
+  `POST /api/service/reconnect/*`, `POST /api/diagnostics/bacnet/observe`,
+  `DELETE /api/diagnostics/bacnet/observe` und `DELETE /api/diagnostics/logs`.
+  Im LAN-Modus (ohne erzwungene Anmeldung) bleibt der Zugriff offen.
+- **Konfigurationsvalidierung:** `Bacnet:ThisStation` darf nicht
+  `Bacnet:DeviceId` entsprechen; `Bacnet:MaxMaster` muss mindestens
+  `ThisStation` und `DeviceId` abdecken. Neue Schlüssel:
+  `Bacnet:Enabled`, `Bacnet:Reconnect:*`, `Bacnet:ProbeTimeoutSeconds`,
+  `Bacnet:BusSilenceTimeoutSeconds`, `Bacnet:AdapterEcho`.
 
 ### Fixed
 
+- **Schreibfehler wurden als Erfolg gemeldet** (Befund B15): `MstpStateMachine`
+  setzt `Sent` jetzt auf Fehler, statt ihn nach einer Ausnahme als erfolgreich
+  abzuschließen.
+- **Fire-and-forget-Frames liefen in `_outstanding` voll** (Befund B3).
+- **Reconnect-Zähler wurde beim Port-Öffnen zurückgesetzt** (Befund B1) - der
+  Gateway öffnete bei totem Bus alle 5 s neu und störte den MS/TP-Ring.
+- **Health meldete „healthy", auch wenn kein einziges Item lesbar war**
+  (Befund B5).
+- **Reconnect-Button baute den Port nicht neu auf** (Befund B7).
 - **ESLint 10:** `no-useless-assignment` in `help-page.ts` behoben
   (redundante Zuweisung im `catch`-Zweig).
 

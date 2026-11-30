@@ -262,6 +262,32 @@ internal static class ItemsEndpoints
                             itemId: item.Id);
                     }
 
+                    case WriteOutcome.BacnetDisabled:
+                        // Kein Schreibzähler-Verbrauch: der Versuch hat den
+                        // Bus nie erreicht (→ ADR-016, E4).
+                        return ApiErrors.Failure(
+                            errors,
+                            new ApiError
+                            {
+                                Error = "bacnet_disabled",
+                                Message = "BACnet ist ausgesetzt (Wartung). Es werden keine Werte geschrieben.",
+                                ItemId = item.Id,
+                            },
+                            StatusCodes.Status409Conflict,
+                            itemId: item.Id);
+
+                    case WriteOutcome.BacnetNotOnline:
+                        return ApiErrors.Failure(
+                            errors,
+                            new ApiError
+                            {
+                                Error = "bacnet_not_online",
+                                Message = "Der BACnet-Bus ist gerade nicht verbunden. Der Wert wurde nicht geschrieben.",
+                                ItemId = item.Id,
+                            },
+                            StatusCodes.Status409Conflict,
+                            itemId: item.Id);
+
                     case WriteOutcome.BusError:
                         // Das BACnet-Gerät meldet den Fall bereits.
                         return ApiErrors.Failure(

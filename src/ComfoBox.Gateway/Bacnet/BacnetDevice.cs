@@ -36,6 +36,12 @@ public enum WriteOutcome
 
     /// <summary>Der BACnet-Bus hat den Schreibvorgang abgelehnt.</summary>
     BusError,
+
+    /// <summary>BACnet ist ausgesetzt (Wartung).</summary>
+    BacnetDisabled,
+
+    /// <summary>Der BACnet-Bus ist gerade nicht verbunden (Backoff, Probe, …).</summary>
+    BacnetNotOnline,
 }
 
 /// <summary>
@@ -91,6 +97,11 @@ public sealed class BacnetDevice : IDisposable
     private readonly HardwareAvailabilityGate? _hardware;
 
     /// <summary>
+    /// Der Verbindungszustand (oder <c>null</c> in Tests ohne Gate).
+    /// </summary>
+    private readonly BacnetConnectionController? _connection;
+
+    /// <summary>
     /// Erzeugt das Gerät.
     /// </summary>
     /// <param name="client">Der BACnet-Client.</param>
@@ -103,6 +114,12 @@ public sealed class BacnetDevice : IDisposable
     /// <param name="gatewayRuntime">Der zur Laufzeit umschaltbare Experten-Modus.</param>
     /// <param name="logger">Logger.</param>
     /// <param name="hardware">Das Gate der Baugruppen-Verfügbarkeit (oder <c>null</c>).</param>
+    /// <param name="connection">
+    /// Der Verbindungszustand (oder <c>null</c> in Tests ohne Gate). Ist er
+    /// gesetzt, bricht ein Lesezyklus beim Zustandswechsel ab, und ein
+    /// Schreibvorgang wird ohne Zählerverbrauch abgelehnt, solange der Bus
+    /// nicht online ist.
+    /// </param>
     public BacnetDevice(
         IBacnetClient client,
         IValueCache cache,
@@ -113,7 +130,8 @@ public sealed class BacnetDevice : IDisposable
         BacnetRuntimeSettings runtime,
         GatewayRuntimeSettings gatewayRuntime,
         ILogger<BacnetDevice> logger,
-        HardwareAvailabilityGate? hardware = null)
+        HardwareAvailabilityGate? hardware = null,
+        BacnetConnectionController? connection = null)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(cache);
@@ -133,6 +151,7 @@ public sealed class BacnetDevice : IDisposable
         _gateway = gatewayRuntime;
         _logger = logger;
         _hardware = hardware;
+        _connection = connection;
     }
 
     /// <summary>
@@ -150,17 +169,32 @@ public sealed class BacnetDevice : IDisposable
     /// Ist die ComfoBox erreichbar?
     /// </summary>
     /// <remarks>
-    /// Der Zustand wird aus dem letzten Buszugriff abgeleitet: ein
-    /// erfolgreicher Lese- oder Schreibvorgang setzt ihn auf <c>true</c>,
-    /// ein Fehler auf <c>false</c>. Die API zeigt ihn in
-    /// <c>/api/status</c> an.
+    /// <para>
+    /// Der Wert kommt aus dem Verbindungszustand - nicht mehr aus dem letzten
+    /// einzelnen Leseversuch: bei 127 Items sprang er sonst im Sekundentakt
+    /// (Befund B6).
+    /// </para>
+    /// <para>
+    /// Ohne Gate (Tests) gilt der Bus als verbunden, sobald ein Zugriff
+    /// gelungen ist.
+    /// </para>
     /// </remarks>
-    public bool IsConnected { get; private set; }
+    public bool IsConnected => _connection?.IsOnline ?? IsConnectedFallback;
 
     /// <summary>
     /// Der letzte Fehler (oder <c>null</c>).
     /// </summary>
-    public string? LastError { get; private set; }
+    public string? LastError => _connection?.Status.LastError ?? LastErrorFallback;
+
+    /// <summary>
+    /// Der Ersatzwert für <see cref="IsConnected"/> ohne Verbindungszustand.
+    /// </summary>
+    private bool IsConnectedFallback { get; set; }
+
+    /// <summary>
+    /// Der Ersatzwert für <see cref="LastError"/> ohne Verbindungszustand.
+    /// </summary>
+    private string? LastErrorFallback { get; set; }
 
     /// <summary>
     /// Liest die angegebenen Items - einer nach dem anderen.
@@ -168,6 +202,11 @@ public sealed class BacnetDevice : IDisposable
     /// <param name="items">Die Items in Lesereihenfolge.</param>
     /// <param name="cancellationToken">Abbruchsignal.</param>
     /// <returns>Die Items, die erfolgreich gelesen wurden.</returns>
+    /// <remarks>
+    /// Ist der Bus nicht online, wird der Zyklus **abgebrochen** - nicht Item
+    /// für Item weiterprobiert. Sonst liefe das Polling im Backoff 127-mal in
+    /// den Timeout (→ ADR-016, E3).
+    /// </remarks>
     public async Task<IReadOnlyList<ItemDefinition>> ReadItemsAsync(
         IReadOnlyList<ItemDefinition> items,
         CancellationToken cancellationToken)
@@ -178,6 +217,18 @@ public sealed class BacnetDevice : IDisposable
         foreach (var item in items)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            if (_connection is not null && !_connection.CanPoll)
+            {
+                _logger.LogDebug(
+                    "Der Lesezyklus wird abgebrochen: Der BACnet-Bus ist im Zustand {State} "
+                    + "({Read} von {Total} Items gelesen).",
+                    _connection.Status.State,
+                    read.Count,
+                    items.Count);
+
+                break;
+            }
 
             if (await ReadItemAsync(item, cancellationToken).ConfigureAwait(false))
             {
@@ -195,9 +246,36 @@ public sealed class BacnetDevice : IDisposable
     /// <param name="value">Der zu schreibende Wert.</param>
     /// <param name="cancellationToken">Abbruchsignal.</param>
     /// <returns>Das Ergebnis des Schreibvorgangs.</returns>
+    /// <remarks>
+    /// Der Zustandscheck steht **vor** dem Schreibzähler: ein Schreibversuch
+    /// bei ausgesetztem BACnet darf keinen Eintrag im 24-h-Fenster
+    /// verbrauchen (→ ADR-016, E4).
+    /// </remarks>
     public async Task<WriteOutcome> WriteAsync(ItemDefinition item, double value, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(item);
+
+        if (_connection is not null)
+        {
+            if (!_connection.Enabled)
+            {
+                _logger.LogWarning(
+                    "Schreibvorgang für {Item} abgelehnt: BACnet ist ausgesetzt.",
+                    item.Id);
+
+                return WriteOutcome.BacnetDisabled;
+            }
+
+            if (!_connection.IsPollable)
+            {
+                _logger.LogWarning(
+                    "Schreibvorgang für {Item} abgelehnt: Der Bus ist im Zustand {State}.",
+                    item.Id,
+                    _connection.Status.State);
+
+                return WriteOutcome.BacnetNotOnline;
+            }
+        }
 
         if (item.IsReadOnly)
         {
@@ -544,9 +622,12 @@ public sealed class BacnetDevice : IDisposable
     /// <summary>
     /// Vermerkt einen erfolgreichen Buszugriff.
     /// </summary>
-    private void MarkConnected()    {
-        IsConnected = true;
-        LastError = null;
+    private void MarkConnected()
+    {
+        IsConnectedFallback = true;
+        LastErrorFallback = null;
+
+        _connection?.Monitor.ReportSuccess();
     }
 
     /// <summary>
@@ -555,8 +636,10 @@ public sealed class BacnetDevice : IDisposable
     /// <param name="code">Der Fehlercode.</param>
     private void MarkFailed(string code)
     {
-        IsConnected = false;
-        LastError = code;
+        IsConnectedFallback = false;
+        LastErrorFallback = code;
+
+        _connection?.Monitor.ReportFailure(code, $"BACnet-Zugriff fehlgeschlagen ({code}).");
     }
 
     /// <summary>

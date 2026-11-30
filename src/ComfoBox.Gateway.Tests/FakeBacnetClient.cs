@@ -69,6 +69,19 @@ internal sealed class FakeBacnetClient : IBacnetClient
     public Task WhoIsAsync(int lowLimit = -1, int highLimit = -1, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 
+    /// <summary>
+    /// Antwortet die Probe?
+    /// </summary>
+    public bool ProbeSucceeds { get; set; } = true;
+
+    /// <inheritdoc />
+    public Task<bool> ProbeAsync(
+        BacnetAddress address,
+        BacnetObjectId objectId,
+        int timeoutMs,
+        CancellationToken cancellationToken)
+        => Task.FromResult(ProbeSucceeds);
+
     /// <inheritdoc />
     public async Task<IList<BacnetValue>> ReadPropertyAsync(
         BacnetAddress address,

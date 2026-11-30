@@ -30,6 +30,9 @@ public sealed class FakeSerialPort : ISerialPort
     /// <summary>Der Port meldet beim Lesen einen Fehler (Befund A8).</summary>
     public bool FailOnRead { get; set; }
 
+    /// <summary>Der Port wirft beim Schreiben eine Ausnahme (Befund B15).</summary>
+    public bool FailOnWrite { get; set; }
+
     /// <summary>Anzahl der Öffnungsversuche.</summary>
     public int OpenCount { get; private set; }
 
@@ -102,6 +105,11 @@ public sealed class FakeSerialPort : ISerialPort
     /// <inheritdoc />
     public void Write(byte[] buffer, int offset, int length)
     {
+        if (FailOnWrite)
+        {
+            throw new IOException("Der Port hat das Schreiben abgelehnt (Testfall).");
+        }
+
         lock (_sync)
         {
             for (var i = 0; i < length; i++)

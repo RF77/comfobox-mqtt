@@ -58,7 +58,9 @@ public static class GatewayApiExtensions
             sp.GetRequiredService<IOptions<GatewayOptions>>().Value.ExpertMode));
 
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<ApiOptions>>().Value);
-        services.AddSingleton(sp => new ConfigStore(dataDirectory, sp.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton(sp => new ConfigStore(
+            dataDirectory,
+            sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<ApiSecurityStore>();
         services.AddSingleton<ISerialDeviceProbe>(_ => new SerialDeviceProbe());
         services.AddSingleton<ISerialPortScanner, SerialPortScanner>();

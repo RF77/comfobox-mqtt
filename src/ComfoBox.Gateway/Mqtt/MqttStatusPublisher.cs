@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
+using ComfoBox.Bacnet;
+using ComfoBox.Gateway.Bacnet;
 using ComfoBox.Gateway.Configuration;
 using ComfoBox.Gateway.Health;
 using ComfoBox.Gateway.Protection;
@@ -35,6 +37,8 @@ public sealed class MqttStatusPublisher : BackgroundService, IMqttConnectionHand
     private readonly IErrorCollector _errors;
     private readonly IWriteCounter _writeCounter;
     private readonly BacnetOptions _bacnetOptions;
+    private readonly BacnetConnectionController _bacnetConnection;
+    private readonly SerialPortSettings _serial;
     private readonly MqttOptions _options;
     private readonly GatewayOptions _gatewayOptions;
     private readonly TimeProvider _timeProvider;
@@ -50,6 +54,8 @@ public sealed class MqttStatusPublisher : BackgroundService, IMqttConnectionHand
     /// <param name="errors">Die Fehler-Senke.</param>
     /// <param name="writeCounter">Der Schreibzähler.</param>
     /// <param name="bacnetOptions">Die BACnet-Einstellungen.</param>
+    /// <param name="bacnetConnection">Der BACnet-Verbindungszustand.</param>
+    /// <param name="serial">Die laufenden Parameter der Schnittstelle.</param>
     /// <param name="options">Die MQTT-Einstellungen.</param>
     /// <param name="gatewayOptions">Die Grundeinstellungen (Geräte-ID).</param>
     /// <param name="timeProvider">Die Zeitquelle.</param>
@@ -61,6 +67,8 @@ public sealed class MqttStatusPublisher : BackgroundService, IMqttConnectionHand
         IErrorCollector errors,
         IWriteCounter writeCounter,
         BacnetOptions bacnetOptions,
+        BacnetConnectionController bacnetConnection,
+        SerialPortSettings serial,
         MqttOptions options,
         GatewayOptions gatewayOptions,
         TimeProvider timeProvider,
@@ -72,6 +80,8 @@ public sealed class MqttStatusPublisher : BackgroundService, IMqttConnectionHand
         ArgumentNullException.ThrowIfNull(errors);
         ArgumentNullException.ThrowIfNull(writeCounter);
         ArgumentNullException.ThrowIfNull(bacnetOptions);
+        ArgumentNullException.ThrowIfNull(bacnetConnection);
+        ArgumentNullException.ThrowIfNull(serial);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(gatewayOptions);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -83,6 +93,8 @@ public sealed class MqttStatusPublisher : BackgroundService, IMqttConnectionHand
         _errors = errors;
         _writeCounter = writeCounter;
         _bacnetOptions = bacnetOptions;
+        _bacnetConnection = bacnetConnection;
+        _serial = serial;
         _options = options;
         _gatewayOptions = gatewayOptions;
         _timeProvider = timeProvider;
@@ -235,19 +247,36 @@ public sealed class MqttStatusPublisher : BackgroundService, IMqttConnectionHand
     /// Der BACnet-Status als JSON.
     /// </summary>
     /// <returns>Das JSON.</returns>
+    /// <remarks>
+    /// Die Felder sind **additiv** erweitert: die alten Namen
+    /// (<c>state</c>, <c>port</c>, <c>baudrate</c>, <c>deviceId</c>,
+    /// <c>simulated</c>) bleiben unverändert lesbar. <c>ComfoBox/Connected</c>
+    /// bleibt der MQTT-LWT und wird **nicht** für BACnet umgedeutet
+    /// (→ ADR-016, E5).
+    /// </remarks>
     private string BacnetPayload()
     {
-        var state = _health.Components.TryGetValue("Bacnet", out var bacnet)
-            ? (bacnet.State == HealthState.Online ? "online" : bacnet.State == HealthState.Degraded ? "degraded" : "offline")
-            : "unknown";
+        var status = _bacnetConnection.Status;
 
         return JsonSerializer.Serialize(new
         {
-            state,
-            port = _bacnetOptions.Port,
-            baudrate = _bacnetOptions.Baudrate,
+            state = status.State.ToStatusString(),
+            port = _serial.PortName,
+            baudrate = _serial.BaudRate,
             deviceId = _bacnetOptions.DeviceId,
             simulated = _bacnetOptions.Simulation,
+            enabled = _bacnetConnection.Enabled,
+            connected = _bacnetConnection.IsOnline,
+            since = status.Since,
+            lastSuccessAt = status.LastSuccessAt,
+            nextRetryAt = status.NextRetryAt,
+            retryAttempt = status.RetryAttempt,
+            lastError = status.LastError,
+            lastErrorMessage = status.LastErrorMessage,
+            thisStation = _bacnetOptions.ThisStation,
+            maxMaster = _bacnetOptions.MaxMaster,
+            txFrames = status.TxFrames,
+            rxFrames = status.RxFrames,
         });
     }
 

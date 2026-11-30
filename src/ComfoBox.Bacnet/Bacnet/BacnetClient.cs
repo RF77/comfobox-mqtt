@@ -149,12 +149,116 @@ public sealed class BacnetClient : IBacnetClient
     public void RequestReconnect() => _transport.RequestReconnect();
 
     /// <summary>
+    /// Prüft, ob der Bus tatsächlich antwortet (Probe nach dem Port-Öffnen).
+    /// </summary>
+    /// <param name="address">Die Adresse der ComfoBox.</param>
+    /// <param name="objectId">Ein bekanntes Objekt für die bestätigte Abfrage.</param>
+    /// <param name="timeoutMs">Das Zeitfenster der gesamten Probe.</param>
+    /// <param name="cancellationToken">Abbruchsignal.</param>
+    /// <returns><c>true</c>, wenn ein IAm oder eine bestätigte Antwort kam.</returns>
+    /// <remarks>
+    /// <para>
+    /// Ein <c>WhoIs</c> allein ist **kein** Beweis: es ist unbestätigt und kann
+    /// von keinem Gerät beantwortet werden. Deshalb läuft zusätzlich eine
+    /// bestätigte <c>ReadProperty</c> auf ein bekanntes Item.
+    /// </para>
+    /// <para>
+    /// Die Probe ist die einzige Anfrage, die im Zustand
+    /// <see cref="BacnetConnectionState.Connecting"/> den Prozess verlassen
+    /// darf (ADR-016, E3).
+    /// </para>
+    /// </remarks>
+    public async Task<bool> ProbeAsync(
+        BacnetAddress address,
+        BacnetObjectId objectId,
+        int timeoutMs,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+
+        var iam = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<BacnetIamEventArgs> handler = (_, _) => iam.TrySetResult(true);
+
+        IamReceived += handler;
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(Math.Max(1, timeoutMs));
+
+        try
+        {
+            await SendWhoIsAsync(-1, -1, isProbe: true, timeout.Token).ConfigureAwait(false);
+
+            var read = ReadPropertyCoreAsync(
+                address,
+                objectId,
+                BacnetPropertyIds.PROP_PRESENT_VALUE,
+                ASN1.BACNET_ARRAY_ALL,
+                timeout.Token,
+                isProbe: true);
+
+            var winner = await Task.WhenAny(read, iam.Task, Task.Delay(System.Threading.Timeout.Infinite, timeout.Token))
+                .ConfigureAwait(false);
+
+            if (winner == iam.Task)
+            {
+                // Die Abfrage läuft noch - sie wird nicht mehr gebraucht.
+                ObserveOnly(read);
+                return true;
+            }
+
+            if (winner == read)
+            {
+                try
+                {
+                    await read.ConfigureAwait(false);
+                    return true;
+                }
+                catch (Exception ex) when (ex is BacnetException or OperationCanceledException)
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        finally
+        {
+            IamReceived -= handler;
+        }
+    }
+
+    /// <summary>
+    /// Beobachtet einen nicht mehr benötigten Task, ohne eine Ausnahme zu
+    /// verlieren.
+    /// </summary>
+    private static void ObserveOnly(Task task)
+        => _ = task.ContinueWith(
+            static t => _ = t.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+
+    /// <summary>
     /// Sendet ein WhoIs an alle Geräte im Bus.
     /// </summary>
     /// <param name="lowLimit">Untere Grenze der Geräte-Instanz oder -1.</param>
     /// <param name="highLimit">Obere Grenze der Geräte-Instanz oder -1.</param>
     /// <param name="cancellationToken">Abbruchsignal.</param>
-    public async Task WhoIsAsync(int lowLimit = -1, int highLimit = -1, CancellationToken cancellationToken = default)
+    public Task WhoIsAsync(int lowLimit = -1, int highLimit = -1, CancellationToken cancellationToken = default)
+        => SendWhoIsAsync(lowLimit, highLimit, isProbe: false, cancellationToken);
+
+    /// <summary>
+    /// Sendet ein WhoIs - mit der Kennzeichnung, ob es zur Probe gehört.
+    /// </summary>
+    private async Task SendWhoIsAsync(
+        int lowLimit,
+        int highLimit,
+        bool isProbe,
+        CancellationToken cancellationToken)
     {
         var receiver = _transport.GetBroadcastAddress();
 
@@ -174,14 +278,26 @@ public sealed class BacnetClient : IBacnetClient
         Services.EncodeWhoIsBroadcast(b, lowLimit, highLimit);
 
         // WhoIs ist unbestätigt - es wird nicht auf eine Antwort gewartet.
-        await _transport.SendAsync(
+        var sent = await _transport.SendAsync(
             b.buffer,
             _transport.HeaderLength,
             b.offset - _transport.HeaderLength,
             receiver,
             waitForTransmission: false,
             timeout: 0,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            isProbe).ConfigureAwait(false);
+
+        if (sent < 0)
+        {
+            _logger.LogDebug(
+                "WhoIs wurde nicht gesendet ({Low}..{High}, Fehlercode {Code}).",
+                lowLimit,
+                highLimit,
+                sent);
+
+            return;
+        }
 
         _logger.LogDebug("WhoIs gesendet ({Low}..{High}).", lowLimit, highLimit);
     }
@@ -199,12 +315,25 @@ public sealed class BacnetClient : IBacnetClient
     /// <exception cref="BacnetDeviceErrorException">Die Gegenstelle meldete einen BACnet-Fehler.</exception>
     /// <exception cref="BacnetDeviceAbortException">Die Gegenstelle hat den Request abgebrochen.</exception>
     /// <exception cref="BacnetDecodeException">Die Antwort konnte nicht dekodiert werden.</exception>
-    public async Task<IList<BacnetValue>> ReadPropertyAsync(
+    public Task<IList<BacnetValue>> ReadPropertyAsync(
         BacnetAddress address,
         BacnetObjectId objectId,
         BacnetPropertyIds propertyId,
         uint arrayIndex = ASN1.BACNET_ARRAY_ALL,
         CancellationToken cancellationToken = default)
+        => ReadPropertyCoreAsync(address, objectId, propertyId, arrayIndex, cancellationToken, isProbe: false);
+
+    /// <summary>
+    /// Liest eine Eigenschaft - mit der Kennzeichnung, ob die Anfrage zur
+    /// Probe gehört.
+    /// </summary>
+    private async Task<IList<BacnetValue>> ReadPropertyCoreAsync(
+        BacnetAddress address,
+        BacnetObjectId objectId,
+        BacnetPropertyIds propertyId,
+        uint arrayIndex,
+        CancellationToken cancellationToken,
+        bool isProbe)
     {
         ArgumentNullException.ThrowIfNull(address);
 
@@ -230,7 +359,7 @@ public sealed class BacnetClient : IBacnetClient
             0);
         Services.EncodeReadProperty(b, objectId, (uint)propertyId, arrayIndex);
 
-        var content = await SendAndWaitAsync(address, invokeId, b, waitForTransmission: true, cancellationToken)
+        var content = await SendAndWaitAsync(address, invokeId, b, waitForTransmission: true, isProbe, cancellationToken)
             .ConfigureAwait(false);
 
         if (Services.DecodeReadPropertyAcknowledge(
@@ -304,7 +433,7 @@ public sealed class BacnetClient : IBacnetClient
             0);
         Services.EncodeWriteProperty(b, objectId, (uint)propertyId, ASN1.BACNET_ARRAY_ALL, WritePriority, values);
 
-        await SendAndWaitAsync(address, invokeId, b, waitForTransmission: true, cancellationToken)
+        await SendAndWaitAsync(address, invokeId, b, waitForTransmission: true, isProbe: false, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -339,13 +468,21 @@ public sealed class BacnetClient : IBacnetClient
     /// <param name="invokeId">Invoke-ID des Requests.</param>
     /// <param name="buffer">Kodierter Request.</param>
     /// <param name="waitForTransmission">Auf das tatsächliche Schreiben warten.</param>
+    /// <param name="isProbe">Gehört der Request zur Verbindungsprobe?</param>
     /// <param name="cancellationToken">Abbruchsignal.</param>
     /// <returns>Der Inhalt der Antwort (ohne APDU-Header).</returns>
+    /// <remarks>
+    /// Ein abgelehnter Send (<see cref="BacnetTransportResults.Disconnected"/>)
+    /// beendet den Aufruf **sofort** - ohne Wiederholung und ohne auf ein
+    /// Zeitfenster zu warten. Sonst würde jeder Lesedurchlauf im Backoff die
+    /// volle Timeout-Zeit absitzen.
+    /// </remarks>
     private async Task<byte[]> SendAndWaitAsync(
         BacnetAddress address,
         byte invokeId,
         EncodeBuffer buffer,
         bool waitForTransmission,
+        bool isProbe,
         CancellationToken cancellationToken)
     {
         var tcs = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -369,7 +506,15 @@ public sealed class BacnetClient : IBacnetClient
                     address,
                     waitForTransmission,
                     TransmitTimeout,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken,
+                    isProbe).ConfigureAwait(false);
+
+                if (sent == BacnetTransportResults.Disconnected)
+                {
+                    // Busruhe: der Frame wurde nicht angenommen. Ein Retry
+                    // wäre sinnlos.
+                    throw new BacnetDisconnectedException();
+                }
 
                 if (sent < 0)
                 {
@@ -379,8 +524,11 @@ public sealed class BacnetClient : IBacnetClient
 
                 try
                 {
-                    return await tcs.Task.WaitAsync(TimeSpan.FromMilliseconds(Timeout), cancellationToken)
+                    var content = await tcs.Task.WaitAsync(TimeSpan.FromMilliseconds(Timeout), cancellationToken)
                         .ConfigureAwait(false);
+
+                    _transport.ReportBusSuccess();
+                    return content;
                 }
                 catch (TimeoutException)
                 {
@@ -393,6 +541,10 @@ public sealed class BacnetClient : IBacnetClient
 
                     if (attempt == attempts)
                     {
+                        _transport.ReportBusFailure(
+                            "timeout",
+                            $"Keine Antwort von {address} innerhalb von {Timeout} ms.");
+
                         throw new BacnetTimeoutException(
                             $"Keine Antwort von {address} innerhalb von {Timeout} ms.");
                     }

@@ -91,6 +91,43 @@ export const FR: Translations = {
     reconnectMqttInfo: 'La connexion MQTT est reconstruite …',
   },
 
+  bacnet: {
+    stateLabel: 'État',
+    disabled: 'Suspendu',
+    connecting: 'Connexion …',
+    online: 'En ligne',
+    degraded: 'Perturbé',
+    backoff: 'Attente',
+    faulted: 'Injoignable',
+    unknown: 'Inconnu',
+    disabledTitle: 'BACnet est suspendu',
+    disabledText:
+      "L'installation n'est pas lue : le port est fermé, aucune trame n'est envoyée et les valeurs sont périmées. Cela sert à la maintenance - le boîtier mural peut piloter le bus seul.",
+    diagnosticsLink: 'Vers le diagnostic',
+    nextRetry: (seconds, attempt) => `Nouvelle tentative dans ${seconds} s (essai ${attempt})`,
+    lastSuccess: (value) => `Dernier succès : ${value}`,
+    neverSuccess: 'Aucun accès au bus confirmé',
+    lastError: 'Dernière erreur',
+    since: 'Depuis',
+    station: 'Adresse MSTP',
+    maxMaster: 'MaxMaster',
+    frames: (tx, rx) => `${tx} envoyées, ${rx} reçues`,
+    restart: 'Reconnecter BACnet',
+    restartTitle: 'Reconnecter BACnet',
+    restartText:
+      'Le port est fermé puis rouvert. Le compteur de reconnexion repart à 0 et la connexion est vérifiée immédiatement. Cela répare une connexion bloquée - sans redémarrer la passerelle.',
+    restartAccept: 'Reconnecter',
+    restartDone: 'Le port BACnet est reconstruit …',
+    disable: 'Suspendre BACnet',
+    disableTitle: 'Suspendre BACnet',
+    disableText:
+      "Aucune trame n'est envoyée sur le bus et l'installation n'est pas lue. Les valeurs affichées deviennent périmées. L'état survit à un redémarrage.",
+    disableAccept: 'Suspendre',
+    disableDone: 'BACnet a été suspendu.',
+    enable: 'Activer BACnet',
+    enableDone: 'BACnet a été activé - la connexion est établie.',
+  },
+
   items: {
     title: 'Valeurs et réglages',
     search: 'Rechercher un nom, une description ou un topic …',

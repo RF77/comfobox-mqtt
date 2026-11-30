@@ -393,7 +393,9 @@ export class SetupStore {
 | Aktion | Verhalten |
 |---|---|
 | **Gateway neu starten** | `POST /api/service/restart` → Confirm-Dialog → Statusanzeige „wird neu gestartet …" |
-| **BACnet neu verbinden** | `POST /api/service/reconnect/bacnet` |
+| **BACnet neu verbinden** | `POST /api/service/bacnet/restart` (Alias: `/api/service/reconnect/bacnet`) - Port neu aufbauen, Backoff 0 |
+| **BACnet aussetzen** | `POST /api/service/bacnet/disable` → Confirm-Dialog („keine Frames, Werte veralten") |
+| **BACnet einschalten** | `POST /api/service/bacnet/enable`, nur sichtbar, wenn ausgesetzt |
 | **MQTT neu verbinden** | `POST /api/service/reconnect/mqtt` |
 | **Konfiguration öffnen** | Navigation zu `/config` |
 | **Erneut einrichten** | Navigation zu `/setup` (Assistent erneut durchlaufen) |

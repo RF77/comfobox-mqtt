@@ -157,6 +157,19 @@ internal sealed class GatewayApiFixture : IAsyncDisposable
 
         await app.StartAsync();
 
+        // Der Testhost startet keine Hintergrunddienste - der Controller wird
+        // deshalb von Hand gestartet (er öffnet den Port und liest
+        // Bacnet:Enabled).
+        await app.Services
+            .GetRequiredService<ComfoBox.Gateway.Bacnet.BacnetConnectionController>()
+            .StartAsync(CancellationToken.None);
+
+        // ... und der Bus gilt für die API-Tests als verbunden. Sonst würden
+        // alle Schreibversuche mit 409 abgelehnt (Busruhe, → ADR-016).
+        var monitor = app.Services.GetRequiredService<BacnetConnectionMonitor>();
+        monitor.SetState(BacnetConnectionState.Online, retryAttempt: 0);
+        monitor.ReportSuccess();
+
         var address = app.Services
             .GetRequiredService<IServer>()
             .Features

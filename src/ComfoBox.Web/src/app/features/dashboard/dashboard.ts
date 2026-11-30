@@ -15,7 +15,7 @@ import { ConfigStore } from '../../core/state/config.store';
 import { HealthStore } from '../../core/state/health.store';
 import { ItemsStore } from '../../core/state/items.store';
 import { SerialPortPickerComponent } from '../../shared/serial-port-picker';
-import { formatNumber, formatUptime } from '../../core/util/format';
+import { formatNumber, formatRelative, formatUptime } from '../../core/util/format';
 import type { ItemDto } from '../../core/models/item.model';
 
 /**
@@ -110,6 +110,86 @@ export class DashboardComponent {
   /** Ist der BACnet-Bus verbunden? */
   readonly bacnetConnected = computed(() => this.health.status()?.bacnet.connected ?? false);
 
+  /** Ist BACnet ausgesetzt (Wartung)? */
+  readonly bacnetDisabled = computed(() => {
+    const bacnet = this.health.status()?.bacnet;
+
+    return bacnet !== undefined && !bacnet.enabled;
+  });
+
+  /** Der Verbindungszustand als Text (`online`, `backoff`, …). */
+  readonly bacnetState = computed(() => this.health.status()?.bacnet.state ?? 'unknown');
+
+  /** Die Bezeichnung des Zustands in der gewählten Sprache. */
+  readonly bacnetStateLabel = computed(() => {
+    const b = this.t().bacnet;
+
+    switch (this.bacnetState()) {
+      case 'disabled':
+        return b.disabled;
+      case 'connecting':
+        return b.connecting;
+      case 'online':
+        return b.online;
+      case 'degraded':
+        return b.degraded;
+      case 'backoff':
+        return b.backoff;
+      case 'faulted':
+        return b.faulted;
+      default:
+        return b.unknown;
+    }
+  });
+
+  /** Die Farbe des Zustands. */
+  readonly bacnetStateSeverity = computed(() => {
+    switch (this.bacnetState()) {
+      case 'online':
+        return 'success';
+      case 'degraded':
+        return 'warn';
+      case 'connecting':
+        return 'info';
+      case 'disabled':
+        return 'secondary';
+      default:
+        return 'danger';
+    }
+  });
+
+  /** Der nächste Verbindungsversuch als Text (oder `null`). */
+  readonly bacnetNextRetry = computed(() => {
+    const bacnet = this.health.status()?.bacnet;
+
+    if (!bacnet?.nextRetryAt) {
+      return null;
+    }
+
+    const seconds = Math.max(
+      0,
+      Math.round((new Date(bacnet.nextRetryAt).getTime() - Date.now()) / 1000),
+    );
+
+    return this.t().bacnet.nextRetry(seconds, bacnet.retryAttempt);
+  });
+
+  /** Der letzte bestätigte Buszugriff als Text. */
+  readonly bacnetLastSuccess = computed(() => {
+    const bacnet = this.health.status()?.bacnet;
+
+    if (!bacnet?.lastSuccessAt) {
+      return this.t().bacnet.neverSuccess;
+    }
+
+    return this.t().bacnet.lastSuccess(formatRelative(bacnet.lastSuccessAt));
+  });
+
+  /** Die Meldung zum letzten Fehler (oder `null`). */
+  readonly bacnetErrorMessage = computed(
+    () => this.health.status()?.bacnet.lastErrorMessage ?? null,
+  );
+
   /** Der serielle Port (Anzeige). */
   readonly bacnetPort = computed(() => this.health.status()?.bacnet.port ?? '–');
 
@@ -177,8 +257,33 @@ export class DashboardComponent {
   reconnectBacnet(): void {
     void this.run(
       'bacnet',
-      () => this.service.reconnectBacnet(),
-      this.t().dashboard.reconnectBacnetInfo,
+      () => this.service.restartBacnet(),
+      this.t().bacnet.restartDone,
+    );
+  }
+
+  /** Setzt BACnet aus (mit Bestätigung). */
+  disableBacnet(): void {
+    const texts = this.t().bacnet;
+
+    this.confirm.confirm({
+      header: texts.disableTitle,
+      message: texts.disableText,
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: texts.disableAccept,
+      rejectLabel: this.t().common.cancel,
+      acceptButtonStyleClass: 'p-button-danger',
+      accept: () =>
+        void this.run('bacnet-disable', () => this.service.disableBacnet(), texts.disableDone),
+    });
+  }
+
+  /** Schaltet BACnet wieder ein. */
+  enableBacnet(): void {
+    void this.run(
+      'bacnet-enable',
+      () => this.service.enableBacnet(),
+      this.t().bacnet.enableDone,
     );
   }
 

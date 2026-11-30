@@ -440,13 +440,16 @@ public sealed class MqttSubscriber : IMqttConnectionHandler
     /// <param name="outcome">Das Ergebnis.</param>
     private void ReportOutcome(ItemDefinition item, WriteOutcome outcome)
     {
-        // LimitExceeded und BusError meldet das BACnet-Gerät bereits selbst.
+        // LimitExceeded, BusError, BacnetDisabled und BacnetNotOnline meldet
+        // das BACnet-Gerät bzw. die API bereits selbst.
         var (code, message) = outcome switch
         {
             WriteOutcome.ReadOnly => ("read_only", $"{item.TopicPath} ist nicht schreibbar."),
             WriteOutcome.ExpertModeRequired => ("expert_mode_required", $"{item.TopicPath} erfordert den Experten-Modus."),
             WriteOutcome.OutOfRange => ("value_out_of_range", $"Der Wert für {item.TopicPath} liegt außerhalb des gültigen Bereichs."),
             WriteOutcome.InvalidType => ("invalid_value", $"Der Wert für {item.TopicPath} ist ungültig."),
+            WriteOutcome.BacnetDisabled => ("bacnet_disabled", "BACnet ist ausgesetzt (Wartung)."),
+            WriteOutcome.BacnetNotOnline => ("bacnet_not_online", "Der BACnet-Bus ist gerade nicht verbunden."),
             _ => (string.Empty, string.Empty),
         };
 

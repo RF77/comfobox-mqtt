@@ -69,7 +69,7 @@ internal static class StatusEndpoints
                 GatewayOptions gateway,
                 BacnetOptions bacnet,
                 MqttOptions mqtt,
-                BacnetDevice device,
+                BacnetConnectionController bacnetConnection,
                 SerialPortSettings serial,
                 IMqttClientProvider clients,
                 IWriteCounter counter) =>
@@ -81,16 +81,7 @@ internal static class StatusEndpoints
                     DeviceId = gateway.DeviceId,
                     Version = MqttVersion.Current,
                     UptimeSeconds = runtime.UptimeSeconds,
-                    Bacnet = new BacnetStatusDto
-                    {
-                        Connected = device.IsConnected,
-
-                        // Der **laufende** Port - nicht der aus der Datei. Nach
-                        // einem Portwechsel wird hier der neue stehen.
-                        Port = serial.PortName,
-                        Simulated = bacnet.Simulation,
-                        LastError = device.LastError,
-                    },
+                    Bacnet = BacnetStatusMapper.From(bacnetConnection, serial, bacnet),
                     Mqtt = new MqttStatusDto
                     {
                         Enabled = mqtt.Enabled,

@@ -43,11 +43,19 @@ public sealed record StatusReport
 /// <summary>
 /// Der Zustand der BACnet-Verbindung.
 /// </summary>
+/// <remarks>
+/// <b>Die Feldnamen sind verbindlich</b> - die Home-Assistant-Integration
+/// liest <c>connected</c> unverändert. Die neuen Felder sind **additiv**:
+/// unbekannte Felder werden von der Integration ignoriert.
+/// </remarks>
 public sealed record BacnetStatusDto
 {
     /// <summary>
     /// Ist die ComfoBox erreichbar?
     /// </summary>
+    /// <remarks>
+    /// <c>true</c> nur im Zustand <c>online</c> - nicht bei „Port offen".
+    /// </remarks>
     public required bool Connected { get; init; }
 
     /// <summary>
@@ -68,6 +76,64 @@ public sealed record BacnetStatusDto
     /// Der letzte Fehler (oder <c>null</c>).
     /// </summary>
     public string? LastError { get; init; }
+
+    /// <summary>
+    /// Ist BACnet aktiviert (nicht ausgesetzt)?
+    /// </summary>
+    public bool Enabled { get; init; } = true;
+
+    /// <summary>
+    /// Der Verbindungszustand als Text, z. B. <c>online</c> oder <c>backoff</c>.
+    /// </summary>
+    /// <remarks>
+    /// Bewusst eine Zeichenkette: neue Zustände bleiben so additiv möglich.
+    /// </remarks>
+    public string State { get; init; } = "unknown";
+
+    /// <summary>
+    /// Seit wann gilt dieser Zustand?
+    /// </summary>
+    public DateTimeOffset? Since { get; init; }
+
+    /// <summary>
+    /// Der letzte bestätigte Buszugriff (oder <c>null</c>).
+    /// </summary>
+    public DateTimeOffset? LastSuccessAt { get; init; }
+
+    /// <summary>
+    /// Der geplante Zeitpunkt des nächsten Verbindungsversuchs (oder <c>null</c>).
+    /// </summary>
+    public DateTimeOffset? NextRetryAt { get; init; }
+
+    /// <summary>
+    /// Der laufende Versuchszähler des Reconnects.
+    /// </summary>
+    public int RetryAttempt { get; init; }
+
+    /// <summary>
+    /// Die menschenlesbare Meldung zum letzten Fehler (oder <c>null</c>).
+    /// </summary>
+    public string? LastErrorMessage { get; init; }
+
+    /// <summary>
+    /// Die MSTP-Adresse des Gateways.
+    /// </summary>
+    public int ThisStation { get; init; }
+
+    /// <summary>
+    /// Die höchste MSTP-Adresse im Segment.
+    /// </summary>
+    public int MaxMaster { get; init; }
+
+    /// <summary>
+    /// Die Anzahl der gesendeten Busframes seit Prozessstart.
+    /// </summary>
+    public long TxFrames { get; init; }
+
+    /// <summary>
+    /// Die Anzahl der empfangenen Busframes seit Prozessstart.
+    /// </summary>
+    public long RxFrames { get; init; }
 }
 
 /// <summary>

@@ -11,13 +11,17 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
+import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { TableModule } from '@openng/optimus-ui/table';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { TabsModule } from '@openng/optimus-ui/tabs';
+import { ConfirmationService, MessageService } from '@openng/optimus-ui/api';
 
 import { HealthService } from '../../core/api/health.service';
 import { BacnetService } from '../../core/api/bacnet.service';
+import { ServiceService } from '../../core/api/service.service';
+import { toApiError } from '../../core/api/api-client';
 import { I18n } from '../../core/i18n/i18n';
 import { HealthStore } from '../../core/state/health.store';
 import { ItemsStore } from '../../core/state/items.store';
@@ -51,6 +55,7 @@ interface ValueRow {
   imports: [
     ButtonModule,
     CardModule,
+    ConfirmDialogModule,
     DecimalPipe,
     FormsModule,
     LogViewerComponent,
@@ -77,6 +82,69 @@ export class DiagnosticsComponent {
   private readonly api = inject(HealthService);
 
   private readonly bacnetApi = inject(BacnetService);
+
+  private readonly service = inject(ServiceService);
+
+  private readonly confirm = inject(ConfirmationService);
+
+  private readonly messages = inject(MessageService);
+
+  /** Läuft gerade eine BACnet-Steueraktion? */
+  readonly bacnetControlBusy = signal<'restart' | 'disable' | 'enable' | null>(null);
+
+  /** Die Bezeichnung des BACnet-Zustands in der gewählten Sprache. */
+  readonly bacnetStateLabel = computed(() => {
+    const b = this.t().bacnet;
+
+    switch (this.health.status()?.bacnet.state) {
+      case 'disabled':
+        return b.disabled;
+      case 'connecting':
+        return b.connecting;
+      case 'online':
+        return b.online;
+      case 'degraded':
+        return b.degraded;
+      case 'backoff':
+        return b.backoff;
+      case 'faulted':
+        return b.faulted;
+      default:
+        return b.unknown;
+    }
+  });
+
+  /** Die Farbe des BACnet-Zustands. */
+  readonly bacnetStateSeverity = computed(() => {
+    switch (this.health.status()?.bacnet.state) {
+      case 'online':
+        return 'success';
+      case 'degraded':
+        return 'warn';
+      case 'connecting':
+        return 'info';
+      case 'disabled':
+        return 'secondary';
+      default:
+        return 'danger';
+    }
+  });
+
+  /** Der nächste Verbindungsversuch als Text (oder `null`). */
+  readonly nextRetry = computed(() => {
+    const bacnet = this.health.status()?.bacnet;
+
+    if (!bacnet?.nextRetryAt) {
+      return null;
+    }
+
+    const seconds = Math.max(
+      0,
+      Math.round((new Date(bacnet.nextRetryAt).getTime() - Date.now()) / 1000),
+    );
+
+    return this.t().bacnet.nextRetry(seconds, bacnet.retryAttempt);
+  });
 
   /** Die Texte der Oberfläche. */
   readonly i18n = inject(I18n);
@@ -285,6 +353,67 @@ export class DiagnosticsComponent {
       // Der Fehler wird unten angezeigt.
     } finally {
       this.bacnetBusy.set(false);
+    }
+  }
+
+  /**
+   * Baut den BACnet-Port neu auf.
+   */
+  async restartBacnet(): Promise<void> {
+    await this.runBacnetControl('restart', () => this.service.restartBacnet(), this.t().bacnet.restartDone);
+  }
+
+  /**
+   * Setzt BACnet aus (mit Bestätigung).
+   */
+  disableBacnet(): void {
+    const texts = this.t().bacnet;
+
+    this.confirm.confirm({
+      header: texts.disableTitle,
+      message: texts.disableText,
+      icon: 'pi pi-exclamation-triangle',
+      acceptLabel: texts.disableAccept,
+      rejectLabel: this.t().common.cancel,
+      acceptButtonStyleClass: 'p-button-danger',
+      accept: () => void this.runBacnetControl('disable', () => this.service.disableBacnet(), texts.disableDone),
+    });
+  }
+
+  /**
+   * Schaltet BACnet wieder ein.
+   */
+  async enableBacnet(): Promise<void> {
+    await this.runBacnetControl('enable', () => this.service.enableBacnet(), this.t().bacnet.enableDone);
+  }
+
+  /**
+   * Führt eine BACnet-Steueraktion aus und lädt den Status neu.
+   *
+   * <p>Nach der Aktion wird der Status neu geladen - der Zustand hat sich
+   * serverseitig geändert, die Seite soll ihn sofort zeigen.</p>
+   */
+  private async runBacnetControl(
+    action: 'restart' | 'disable' | 'enable',
+    invoke: () => Promise<void>,
+    success: string,
+  ): Promise<void> {
+    this.bacnetControlBusy.set(action);
+
+    try {
+      await invoke();
+      this.messages.add({ severity: 'success', summary: success, life: 6000 });
+      await this.health.load();
+    } catch (error) {
+      const apiError = toApiError(error);
+      this.messages.add({
+        severity: 'error',
+        summary: apiError.code,
+        detail: apiError.message,
+        life: 8000,
+      });
+    } finally {
+      this.bacnetControlBusy.set(null);
     }
   }
 

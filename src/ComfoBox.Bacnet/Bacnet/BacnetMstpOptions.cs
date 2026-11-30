@@ -56,5 +56,52 @@ public sealed class BacnetMstpOptions
     /// <summary>
     /// Obergrenze für den exponentiellen Reconnect-Backoff.
     /// </summary>
-    public TimeSpan MaxReconnectDelay { get; init; } = TimeSpan.FromSeconds(30);
+    /// <remarks>
+    /// Der Deckel liegt bei 300 s: ein Adapter, der zwar vorhanden ist, aber
+    /// keinen Verkehr sieht, darf nicht im Minutentakt einen neuen MS/TP-Ring
+    /// aufbauen (→ ADR-016).
+    /// </remarks>
+    public TimeSpan MaxReconnectDelay { get; init; } = TimeSpan.FromSeconds(300);
+
+    /// <summary>
+    /// Streuung des Reconnect-Abstands in Prozent (0…50).
+    /// </summary>
+    /// <remarks>
+    /// Ohne Jitter könnten Gateway und Wandsteuereinheit im Gleichtakt
+    /// kollidieren.
+    /// </remarks>
+    public int ReconnectJitterPercent { get; init; } = 20;
+
+    /// <summary>
+    /// Dauer einer ununterbrochenen Online-Phase, nach der der Backoff
+    /// zurückgesetzt wird.
+    /// </summary>
+    public TimeSpan StableOnlineResetAfter { get; init; } = TimeSpan.FromSeconds(300);
+
+    /// <summary>
+    /// Anzahl der bestätigten Zugriffe, die eine stabile Online-Phase
+    /// nachweisen muss.
+    /// </summary>
+    public int StableOnlineResetAfterAccesses { get; init; } = 5;
+
+    /// <summary>
+    /// Ab diesem Versuch gilt der Zustand als
+    /// <see cref="BacnetConnectionState.Faulted"/>.
+    /// </summary>
+    public int FaultedAfterAttempts { get; init; } = 6;
+
+    /// <summary>
+    /// Zeitfenster der Probe nach dem Öffnen des Ports.
+    /// </summary>
+    /// <remarks>
+    /// Das Öffnen des Ports ist **kein** Beweis: erst ein IAm oder eine
+    /// bestätigte ReadProperty-Antwort macht den Bus „Online".
+    /// </remarks>
+    public TimeSpan ProbeTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// Zeit ohne bestätigten Zugriff, nach der ein Online-Bus in den Backoff
+    /// geht.
+    /// </summary>
+    public TimeSpan BusSilenceTimeout { get; init; } = TimeSpan.FromSeconds(180);
 }

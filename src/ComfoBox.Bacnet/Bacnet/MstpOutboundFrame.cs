@@ -18,16 +18,24 @@ internal sealed class MstpOutboundFrame
     /// Nutzdaten. <see langword="null"/> für Frames ohne Nutzdaten (Token, PFM …).
     /// </param>
     /// <param name="dataLength">Länge der Nutzdaten.</param>
+    /// <param name="expectWrittenAcknowledgement">
+    /// Wird auf das tatsächliche Schreiben gewartet? Nur dann bekommt der
+    /// Frame ein Ergebnis an <see cref="Sent"/>; ein
+    /// „fire-and-forget"-Frame (z. B. WhoIs) darf kein unbeobachtetes
+    /// Fehlerergebnis hinterlassen.
+    /// </param>
     public MstpOutboundFrame(
         BacnetMstpFrameTypes frameType,
         byte destinationAddress,
         byte[]? data,
-        int dataLength)
+        int dataLength,
+        bool expectWrittenAcknowledgement = false)
     {
         FrameType = frameType;
         DestinationAddress = destinationAddress;
         Data = data;
         DataLength = dataLength;
+        ExpectWrittenAcknowledgement = expectWrittenAcknowledgement;
     }
 
     /// <summary>Frame-Typ.</summary>
@@ -41,6 +49,11 @@ internal sealed class MstpOutboundFrame
 
     /// <summary>Länge der Nutzdaten.</summary>
     public int DataLength { get; }
+
+    /// <summary>
+    /// Wird auf das tatsächliche Schreiben gewartet?
+    /// </summary>
+    public bool ExpectWrittenAcknowledgement { get; }
 
     /// <summary>
     /// Wird signalisiert, sobald der Frame tatsächlich auf die Schnittstelle

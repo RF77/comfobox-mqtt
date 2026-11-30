@@ -178,8 +178,11 @@ curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: applicati
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | `POST` | `/service/restart` | `admin` | restart the gateway |
-| `POST` | `/service/bacnet/reconnect` | `admin` | rebuild the BACnet connection |
-| `POST` | `/service/mqtt/reconnect` | `admin` | rebuild the MQTT connection (`409 mqtt_disabled` when MQTT is off) |
+| `POST` | `/service/bacnet/restart` | `admin` | rebuild the BACnet port, reset the backoff (`202`) |
+| `POST` | `/service/bacnet/disable` | `admin` | suspend BACnet: no frames, no polling, values `stale` (`200`) |
+| `POST` | `/service/bacnet/enable` | `admin` | enable BACnet and connect immediately (`200`) |
+| `POST` | `/service/reconnect/bacnet` | `admin` | alias for `/service/bacnet/restart` (`202`) |
+| `POST` | `/service/reconnect/mqtt` | `admin` | rebuild the MQTT connection (`409 mqtt_disabled` when MQTT is off) |
 
 ### Serial port
 

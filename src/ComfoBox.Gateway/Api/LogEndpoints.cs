@@ -1,6 +1,7 @@
 using System.Globalization;
 using ComfoBox.Gateway.Api.Models;
 using ComfoBox.Gateway.Logging;
+using ComfoBox.Gateway.Security;
 using Serilog.Events;
 
 namespace ComfoBox.Gateway.Api;
@@ -135,14 +136,27 @@ internal static class LogEndpoints
             .WithTags("Diagnose")
             .WithName("StreamLogs");
 
-        app.MapDelete("/api/diagnostics/logs", (InMemoryLogSink sink) =>
+        app.MapDelete("/api/diagnostics/logs", (
+                HttpContext context,
+                ApiAccessGuard guard,
+                InMemoryLogSink sink) =>
             {
+                // Löschen ist eine steuernde Aktion - sie verlangt
+                // Administratorrechte (→ ADR-016, E4).
+                var denied = guard.RequireAdmin(context);
+                if (denied is not null)
+                {
+                    return denied;
+                }
+
                 sink.Clear();
                 return Results.NoContent();
             })
             .WithTags("Diagnose")
             .WithName("ClearLogs")
-            .Produces(StatusCodes.Status204NoContent);
+            .Produces(StatusCodes.Status204NoContent)
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden);
     }
 
     /// <summary>

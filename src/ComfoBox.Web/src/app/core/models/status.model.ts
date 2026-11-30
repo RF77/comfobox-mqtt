@@ -62,6 +62,33 @@ export interface BacnetStatusDto {
   readonly simulated: boolean;
   /** Der letzte Fehler (oder `null`). */
   readonly lastError: string | null;
+  /** Ist BACnet aktiviert (nicht ausgesetzt)? */
+  readonly enabled: boolean;
+  /**
+   * Der Verbindungszustand als Text.
+   *
+   * <p>Bewusst ein String: neue Zustände bleiben additiv möglich. Bekannt sind
+   * `disabled`, `connecting`, `online`, `degraded`, `backoff` und `faulted`.</p>
+   */
+  readonly state: string;
+  /** Seit wann gilt dieser Zustand? */
+  readonly since: string | null;
+  /** Der letzte bestätigte Buszugriff (oder `null`). */
+  readonly lastSuccessAt: string | null;
+  /** Der geplante Zeitpunkt des nächsten Verbindungsversuchs (oder `null`). */
+  readonly nextRetryAt: string | null;
+  /** Der laufende Versuchszähler des Reconnects. */
+  readonly retryAttempt: number;
+  /** Die menschenlesbare Meldung zum letzten Fehler (oder `null`). */
+  readonly lastErrorMessage: string | null;
+  /** Die MSTP-Adresse des Gateways. */
+  readonly thisStation: number;
+  /** Die höchste MSTP-Adresse im Segment. */
+  readonly maxMaster: number;
+  /** Die Anzahl der gesendeten Busframes seit Prozessstart. */
+  readonly txFrames: number;
+  /** Die Anzahl der empfangenen Busframes seit Prozessstart. */
+  readonly rxFrames: number;
 }
 
 /** Der Zustand der MQTT-Verbindung. */

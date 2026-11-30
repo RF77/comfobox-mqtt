@@ -44,6 +44,16 @@ public interface IValueCache
     void MarkStale(string id);
 
     /// <summary>
+    /// Markiert **alle** Werte als veraltet.
+    /// </summary>
+    /// <remarks>
+    /// Wird beim Übergang nach <c>Backoff</c> oder <c>Disabled</c> **einmal**
+    /// aufgerufen - nicht pro Item: sonst entstünden bei 127 Items 127
+    /// Ereignisse und 127 Log-Zeilen (→ ADR-016, E3).
+    /// </remarks>
+    void MarkAllStale();
+
+    /// <summary>
     /// Ist der Wert veraltet?
     /// </summary>
     /// <param name="id">Die Id des Items.</param>
@@ -146,6 +156,18 @@ public sealed class ValueCache : IValueCache
         var stale = stored with { IsStale = true };
         _values[id] = stale;
         Publish(stale);
+    }
+
+    /// <inheritdoc />
+    public void MarkAllStale()
+    {
+        foreach (var (id, stored) in _values)
+        {
+            if (!stored.IsStale)
+            {
+                MarkStale(id);
+            }
+        }
     }
 
     /// <inheritdoc />

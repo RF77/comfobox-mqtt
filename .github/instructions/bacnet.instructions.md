@@ -109,8 +109,15 @@ catch (Exception ex)
 |---|---|---|
 | Einzelner Lesevorgang | `ResponseTimeoutMs` (1000) | 3 Retries → max. 3 s |
 | Item-Timeout (gesamt) | `ItemTimeoutMs` (3000) | Abbruch, Poll-Loop weiter |
-| Reconnect (Port) | `ReconnectDelaySeconds` (5) + Backoff | Port neu öffnen, `WhoIs`, `IAm` abwarten |
-| `IAm`-Timeout | `MqttNoResponseTimeout` (30 s) | Start gilt als fehlgeschlagen |
+| Reconnect (Port) | 5 s → 10 s → … → 300 s **mit Jitter** | Port neu öffnen; Probe (`WhoIs` + bestätigte `ReadProperty`); Reset erst nach 300 s stabilem `online` |
+| Probe | `Bacnet:ProbeTimeoutSeconds` (20) | Erfolglose Probe → Port zu, Backoff |
+| Bus-Stille | `Bacnet:BusSilenceTimeoutSeconds` (180) | Kein bestätigter Zugriff → Port zu, Backoff |
+
+> **Busruhe (ADR-016):** Außerhalb von `connecting`/`online`/`degraded` verlässt **kein**
+> Anwendungsframe den Prozess. `SendAsync` lehnt sonst mit
+> `BacnetTransportResults.Disconnected` ab, `ClosePort` leert die Warteschlange.
+> Das Öffnen des Ports ist **kein** Beweis - erst die Probe macht den Bus „online".
+> Ein `WhoIs` allein genügt nicht.
 
 > **Ein einzelner Fehler darf den Gateway NICHT zerstören.** Im Legacy-Code führte ein
 > BACnet-Fehler zu `Dispose()` + `throw` (Befund A7). Das wird nicht übernommen.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Proposed |
+| **Status** | Accepted – **P0 und P1 umgesetzt** (2026-11-30). P2/P3 (persistente Log-Historie, Incidents, Diagnose-Export) folgen mit [ADR-017](adr-017-persistente-log-historie.md). |
 | **Datum** | 2026-11-29 |
 | **Bereich** | BACnet, Gateway, Web-UI, Betrieb |
 

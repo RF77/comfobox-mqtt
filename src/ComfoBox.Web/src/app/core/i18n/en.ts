@@ -91,6 +91,43 @@ export const EN: Translations = {
     reconnectMqttInfo: 'Rebuilding the MQTT connection …',
   },
 
+  bacnet: {
+    stateLabel: 'State',
+    disabled: 'Suspended',
+    connecting: 'Connecting …',
+    online: 'Online',
+    degraded: 'Degraded',
+    backoff: 'Waiting',
+    faulted: 'Unreachable',
+    unknown: 'Unknown',
+    disabledTitle: 'BACnet is suspended',
+    disabledText:
+      'The plant is not read: the port is closed, no frames are sent and the values are stale. This is meant for maintenance - the wall controller can run the bus on its own.',
+    diagnosticsLink: 'Go to diagnostics',
+    nextRetry: (seconds, attempt) => `Next attempt in ${seconds} s (attempt ${attempt})`,
+    lastSuccess: (value) => `Last success: ${value}`,
+    neverSuccess: 'No confirmed bus access yet',
+    lastError: 'Last error',
+    since: 'Since',
+    station: 'MSTP address',
+    maxMaster: 'MaxMaster',
+    frames: (tx, rx) => `${tx} sent, ${rx} received`,
+    restart: 'Reconnect BACnet',
+    restartTitle: 'Reconnect BACnet',
+    restartText:
+      'The port is closed and reopened. The reconnect counter starts at 0 and the connection is probed immediately. This repairs a stuck connection - no gateway restart needed.',
+    restartAccept: 'Reconnect',
+    restartDone: 'The BACnet port is being rebuilt …',
+    disable: 'Suspend BACnet',
+    disableTitle: 'Suspend BACnet',
+    disableText:
+      'No frames are sent on the bus and the plant is not read. The displayed values become stale. The state survives a restart.',
+    disableAccept: 'Suspend',
+    disableDone: 'BACnet has been suspended.',
+    enable: 'Enable BACnet',
+    enableDone: 'BACnet has been enabled - the connection is being established.',
+  },
+
   items: {
     title: 'Values and settings',
     search: 'Search name, description or topic …',

@@ -108,6 +108,41 @@ export interface Translations {
     readonly reconnectMqttInfo: string;
   };
 
+  /** Die BACnet-Steuerung (Dashboard und Diagnose). */
+  readonly bacnet: {
+    readonly stateLabel: string;
+    readonly disabled: string;
+    readonly connecting: string;
+    readonly online: string;
+    readonly degraded: string;
+    readonly backoff: string;
+    readonly faulted: string;
+    readonly unknown: string;
+    readonly disabledTitle: string;
+    readonly disabledText: string;
+    readonly diagnosticsLink: string;
+    readonly nextRetry: (seconds: number, attempt: number) => string;
+    readonly lastSuccess: (value: string) => string;
+    readonly neverSuccess: string;
+    readonly lastError: string;
+    readonly since: string;
+    readonly station: string;
+    readonly maxMaster: string;
+    readonly frames: (tx: number, rx: number) => string;
+    readonly restart: string;
+    readonly restartTitle: string;
+    readonly restartText: string;
+    readonly restartAccept: string;
+    readonly restartDone: string;
+    readonly disable: string;
+    readonly disableTitle: string;
+    readonly disableText: string;
+    readonly disableAccept: string;
+    readonly disableDone: string;
+    readonly enable: string;
+    readonly enableDone: string;
+  };
+
   readonly items: {
     readonly title: string;
     readonly search: string;

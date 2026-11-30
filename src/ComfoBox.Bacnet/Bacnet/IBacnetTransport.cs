@@ -68,15 +68,35 @@ public interface IBacnetTransport : IDisposable
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Der Port wird geschlossen - die Hintergrundschleife öffnet ihn mit
-    /// Backoff neu. Das ist der Weg, wenn der Adapter neu eingesteckt wurde
-    /// oder die ComfoBox neu gestartet wurde.
+    /// Der Port wird geschlossen - die Hintergrundschleife öffnet ihn sofort
+    /// neu. Das ist der Weg, wenn der Adapter neu eingesteckt wurde, die
+    /// ComfoBox neu gestartet wurde oder der Benutzer „neu verbinden" wählt.
+    /// </para>
+    /// <para>
+    /// Der Versuchszähler des Backoffs wird dabei auf 0 gesetzt: ein manueller
+    /// Neustart wartet nicht auf die Reset-Regel.
     /// </para>
     /// <para>
     /// Der Aufruf ist threadsicher und kann jederzeit erfolgen.
     /// </para>
     /// </remarks>
     void RequestReconnect();
+
+    /// <summary>
+    /// Meldet einen bestätigten Buszugriff (Antwort der Gegenstelle).
+    /// </summary>
+    /// <remarks>
+    /// Der Client meldet den Erfolg, sobald eine Antwort dekodiert wurde -
+    /// nicht der Zustandsautomat, der nur Frames sieht.
+    /// </remarks>
+    void ReportBusSuccess();
+
+    /// <summary>
+    /// Meldet einen fehlgeschlagenen Buszugriff.
+    /// </summary>
+    /// <param name="code">Der kurze Fehlercode, z. B. <c>timeout</c>.</param>
+    /// <param name="message">Die menschenlesbare Meldung.</param>
+    void ReportBusFailure(string code, string message);
 
     /// <summary>
     /// Sendet Nutzdaten an die Gegenstelle.
@@ -91,7 +111,14 @@ public interface IBacnetTransport : IDisposable
     /// </param>
     /// <param name="timeout">Wartezeit in Millisekunden.</param>
     /// <param name="cancellationToken">Abbruchsignal.</param>
-    /// <returns>Anzahl der gesendeten Bytes oder ein negativer Fehlercode.</returns>
+    /// <param name="isProbe">
+    /// Gehört der Frame zur Verbindungsprobe? Nur dann darf er im Zustand
+    /// <see cref="BacnetConnectionState.Connecting"/> den Prozess verlassen.
+    /// </param>
+    /// <returns>
+    /// Anzahl der gesendeten Bytes oder ein negativer Fehlercode
+    /// (siehe <see cref="BacnetTransportResults"/>).
+    /// </returns>
     Task<int> SendAsync(
         byte[] buffer,
         int offset,
@@ -99,7 +126,8 @@ public interface IBacnetTransport : IDisposable
         BacnetAddress address,
         bool waitForTransmission,
         int timeout,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        bool isProbe = false);
 
     /// <summary>
     /// Wartet, bis alle anstehenden Frames übertragen wurden.

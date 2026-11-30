@@ -1,6 +1,7 @@
 using ComfoBox.Bacnet;
 using ComfoBox.Gateway.Api.Models;
 using ComfoBox.Gateway.Bacnet;
+using ComfoBox.Gateway.Security;
 
 namespace ComfoBox.Gateway.Api;
 
@@ -18,6 +19,11 @@ namespace ComfoBox.Gateway.Api;
 /// Zeit (95 ms bis zur Übernahme). Die Analyse protokolliert deshalb
 /// <b>nichts</b> im Hot-Path des Zustandsautomaten - die Ereignisse
 /// werden gesammelt und außerhalb ausgewertet.
+/// </para>
+/// <para>
+/// <b>Rechte:</b> das Lesen der Analyse ist offen, das Starten und Beenden
+/// der Beobachtung verlangt Administratorrechte - es pausiert das Polling und
+/// greift damit in den Busbetrieb ein (→ ADR-016, E4).
 /// </para>
 /// </remarks>
 internal static class BacnetDiagnosticsEndpoints
@@ -41,9 +47,17 @@ internal static class BacnetDiagnosticsEndpoints
         // Eine neue Beobachtung starten (Zähler und Ringpuffer werden
         // geleert, das Polling pausiert optional).
         app.MapPost("/api/diagnostics/bacnet/observe", (
+                HttpContext context,
+                ApiAccessGuard guard,
                 BacnetBusAnalyzer analyzer,
                 BacnetObservationRequest? request) =>
             {
+                var denied = guard.RequireAdmin(context);
+                if (denied is not null)
+                {
+                    return denied;
+                }
+
                 var duration = request?.DurationSeconds ?? 15;
                 var pausePolling = request?.PausePolling ?? true;
 
@@ -65,16 +79,29 @@ internal static class BacnetDiagnosticsEndpoints
                 return Results.Ok(BacnetAnalysisDto.From(analyzer.Analysis()));
             })
             .WithTags("Diagnose")
-            .WithName("StartBacnetObservation");
+            .WithName("StartBacnetObservation")
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden);
 
         // Die Beobachtung beenden - das Polling läuft wieder an.
-        app.MapDelete("/api/diagnostics/bacnet/observe", (BacnetBusAnalyzer analyzer) =>
+        app.MapDelete("/api/diagnostics/bacnet/observe", (
+                HttpContext context,
+                ApiAccessGuard guard,
+                BacnetBusAnalyzer analyzer) =>
             {
+                var denied = guard.RequireAdmin(context);
+                if (denied is not null)
+                {
+                    return denied;
+                }
+
                 analyzer.Stop();
 
                 return Results.Ok(BacnetAnalysisDto.From(analyzer.Analysis()));
             })
             .WithTags("Diagnose")
-            .WithName("StopBacnetObservation");
+            .WithName("StopBacnetObservation")
+            .Produces(StatusCodes.Status401Unauthorized)
+            .Produces(StatusCodes.Status403Forbidden);
     }
 }

@@ -153,6 +153,10 @@ public sealed class AuthApiTests
     /// <summary>
     /// Der Reconnect der BACnet-Schnittstelle wird quittiert.
     /// </summary>
+    /// <remarks>
+    /// Der Endpunkt ist ein Alias für <c>restart</c> und liefert deshalb den
+    /// neuen Verbindungszustand - nicht nur ein <c>status</c>-Objekt.
+    /// </remarks>
     [Fact]
     public async Task Der_Bacnet_Reconnect_Wird_Mit_202_Quittiert()
     {
@@ -163,7 +167,8 @@ public sealed class AuthApiTests
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
 
         var body = await GatewayApiFixture.ReadJsonAsync(response);
-        Assert.Equal("reconnecting", body.GetProperty("status").GetString());
+        Assert.True(body.TryGetProperty("state", out _));
+        Assert.True(body.TryGetProperty("retryAttempt", out _));
     }
 
     /// <summary>

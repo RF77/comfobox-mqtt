@@ -91,6 +91,43 @@ export const DE: Translations = {
     reconnectMqttInfo: 'Die MQTT-Verbindung wird neu aufgebaut …',
   },
 
+  bacnet: {
+    stateLabel: 'Zustand',
+    disabled: 'Ausgesetzt',
+    connecting: 'Verbindet …',
+    online: 'Online',
+    degraded: 'Gestört',
+    backoff: 'Wartezeit',
+    faulted: 'Nicht erreichbar',
+    unknown: 'Unbekannt',
+    disabledTitle: 'BACnet ist ausgesetzt',
+    disabledText:
+      'Die Anlage wird nicht gelesen: der Port ist geschlossen, es werden keine Frames gesendet und die Werte sind veraltet. Das ist für die Wartung gedacht - die Wandsteuereinheit kann den Bus allein führen.',
+    diagnosticsLink: 'Zur Diagnose',
+    nextRetry: (seconds, attempt) => `Nächster Versuch in ${seconds} s (Versuch ${attempt})`,
+    lastSuccess: (value) => `Letzter Erfolg: ${value}`,
+    neverSuccess: 'Noch kein bestätigter Buszugriff',
+    lastError: 'Letzter Fehler',
+    since: 'Seit',
+    station: 'MSTP-Adresse',
+    maxMaster: 'MaxMaster',
+    frames: (tx, rx) => `${tx} gesendet, ${rx} empfangen`,
+    restart: 'BACnet neu verbinden',
+    restartTitle: 'BACnet neu verbinden',
+    restartText:
+      'Der Port wird geschlossen und neu geöffnet. Der Reconnect-Zähler beginnt bei 0, die Verbindung wird sofort geprüft. Das repariert eine hängende Verbindung - ein Neustart des Gateways ist dafür nicht nötig.',
+    restartAccept: 'Neu verbinden',
+    restartDone: 'Der BACnet-Port wird neu aufgebaut …',
+    disable: 'BACnet aussetzen',
+    disableTitle: 'BACnet aussetzen',
+    disableText:
+      'Es werden keine Frames mehr auf den Bus gesendet und die Anlage wird nicht gelesen. Die angezeigten Werte veralten. Der Zustand bleibt auch nach einem Neustart erhalten.',
+    disableAccept: 'Aussetzen',
+    disableDone: 'BACnet wurde ausgesetzt.',
+    enable: 'BACnet einschalten',
+    enableDone: 'BACnet wurde eingeschaltet - die Verbindung wird aufgebaut.',
+  },
+
   items: {
     title: 'Werte und Einstellungen',
     search: 'Name, Beschreibung oder Topic suchen …',

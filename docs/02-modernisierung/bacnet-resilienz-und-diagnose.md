@@ -1130,15 +1130,28 @@ Neuer bzw. erweiterter Reiter **BACnet**:
 
 ## 13. Umsetzung in Stufen
 
-| Stufe | Inhalt | Warum zuerst |
-|---|---|---|
-| **P0 – Busruhe & ehrlicher Zustand** | Zustandsautomat, Backoff-Reset, Queue leeren, Polling-Gate, Health, echter Reconnect | verhindert den Schaden und macht ihn sichtbar |
-| **P1 – Aussetzen & UI** | `Bacnet:Enabled`, `disable`/`enable`/`restart`, Admin-Rechte, Dashboard/Diagnose, Status-DTO | erlaubt den Test „Gateway still – Wandsteuereinheit stabil?" |
-| **P2 – Persistente Historie** | Log-Verzeichnis vereinheitlichen, History-API, Log-Viewer-Modus, Retention | beantwortet „was war vor dem Neustart?" |
-| **P3 – Incidents & Export** | Bus-Metriken, Incident-Snapshots, Diagnose-ZIP, Adresskonflikt-Hinweis | macht die nächste Analyse unabhängig vom Benutzer |
+| Stufe | Inhalt | Warum zuerst | Stand |
+|---|---|---|---|
+| **P0 – Busruhe & ehrlicher Zustand** | Zustandsautomat, Backoff-Reset, Queue leeren, Polling-Gate, Health, echter Reconnect | verhindert den Schaden und macht ihn sichtbar | **umgesetzt** (2026-11-30) |
+| **P1 – Aussetzen & UI** | `Bacnet:Enabled`, `disable`/`enable`/`restart`, Admin-Rechte, Dashboard/Diagnose, Status-DTO | erlaubt den Test „Gateway still – Wandsteuereinheit stabil?" | **umgesetzt** (2026-11-30) |
+| **P2 – Persistente Historie** | Log-Verzeichnis vereinheitlichen, History-API, Log-Viewer-Modus, Retention | beantwortet „was war vor dem Neustart?" | offen (ADR-017) |
+| **P3 – Incidents & Export** | Bus-Metriken, Incident-Snapshots, Diagnose-ZIP, Adresskonflikt-Hinweis | macht die nächste Analyse unabhängig vom Benutzer | offen (ADR-017) |
 
 P0 und P1 sind die **Mindestmenge**, um den nächsten Ausfall beherrschbar zu
 machen. P2/P3 liefern die Beweise für die Ursachensuche.
+
+> **Umsetzung P0/P1 (2026-11-30):** `BacnetConnectionState` +
+> `BacnetConnectionMonitor` (ComfoBox.Bacnet) und
+> `BacnetConnectionController` (Gateway) führen den Zustand. Der Transport
+> prüft die Busruhe in `SendAsync`, leert beim Schließen die Warteschlange und
+> führt die Probe selbst aus; der Backoff wächst gestaffelt mit Jitter und wird
+> erst nach 300 s stabilem `online` zurückgesetzt. Das Polling wartet auf den
+> Zustand, und Health kommt aus dem Zyklusergebnis. `Bacnet:Enabled` steht in
+> der `config.json`; `disable`/`enable`/`restart` sind administratorpflichtig.
+> Tests: `BacnetResilienceTests` (Busruhe, Backoff, Probe, Queue,
+> Schreibfehler), `BacnetConnectionTests` (Polling-Gate, Health,
+> Schreibschutz, Persistenz, Adressvalidierung),
+> `BacnetControlApiTests` (Status, Steuerung, Admin-Rechte).
 
 ---
 

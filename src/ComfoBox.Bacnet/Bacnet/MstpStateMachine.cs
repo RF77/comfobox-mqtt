@@ -657,6 +657,12 @@ internal sealed class MstpStateMachine
     /// <summary>
     /// Schreibt einen Frame auf die Schnittstelle.
     /// </summary>
+    /// <remarks>
+    /// Ein Schreibfehler wird **als Fehler** gemeldet: Befund B15 war, dass
+    /// <c>Sent</c> auch nach einer Ausnahme auf „erfolgreich" gesetzt wurde.
+    /// Der Aufrufer erfuhr davon erst beim Timeout - und konnte einen
+    /// Schreibfehler nicht von einer schweigenden Gegenstelle unterscheiden.
+    /// </remarks>
     private void SendFrame(MstpOutboundFrame frame)
     {
         if (_thisStation == -1)
@@ -681,11 +687,19 @@ internal sealed class MstpStateMachine
         catch (Exception ex)
         {
             _logger.LogError(ex, "Fehler beim Schreiben eines MS/TP-Frames.");
+
+            // Nur ein beobachteter Frame bekommt ein Ergebnis - ein
+            // „fire-and-forget"-Frame darf kein unbeobachtetes
+            // Fehlerergebnis hinterlassen.
+            if (frame.ExpectWrittenAcknowledgement)
+            {
+                frame.Sent.TrySetException(new BacnetException("Der MS/TP-Frame konnte nicht geschrieben werden.", ex));
+            }
+
+            return;
         }
-        finally
-        {
-            frame.Sent.TrySetResult(true);
-        }
+
+        frame.Sent.TrySetResult(true);
 
         // **Kein Logging im Hot-Path** - siehe Run(). Der Beobachter
         // bekommt das Ereignis allokationsfrei mitgeteilt.

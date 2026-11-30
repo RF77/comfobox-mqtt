@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using ComfoBox.Bacnet;
 using ComfoBox.Gateway.Bacnet;
 using ComfoBox.Gateway.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -128,6 +129,18 @@ public sealed class SerialApiTests
     public async Task Die_Pruefung_Meldet_Den_Zustand_Des_Aktiven_Ports()
     {
         await using var fixture = await GatewayApiFixture.StartAsync();
+
+        // Ein nicht erreichbarer Bus: der Port ist zwar der aktive, aber die
+        // ComfoBox antwortet nicht. Die Prüfung darf das nicht als „ok"
+        // melden (ehrlicher Zustand, → ADR-016, E5).
+        fixture.Services
+            .GetRequiredService<BacnetConnectionMonitor>()
+            .SetState(
+                BacnetConnectionState.Backoff,
+                "timeout",
+                "Keine Antwort innerhalb von 3000 ms.",
+                DateTimeOffset.UtcNow.AddSeconds(40),
+                retryAttempt: 4);
 
         var response = await fixture.Client.PostAsync(
             "/api/config/bacnet/test",

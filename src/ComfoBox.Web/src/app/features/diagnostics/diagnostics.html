@@ -167,13 +167,31 @@
             <p-card header="BACnet">
               <div class="cb-tile">
                 <p-tag
-                  [value]="status.bacnet.connected ? t().diagnostics.connected : t().diagnostics.disconnected"
-                  [severity]="status.bacnet.connected ? 'success' : 'danger'"
+                  [value]="bacnetStateLabel()"
+                  [severity]="bacnetStateSeverity()"
                 />
                 <span class="cb-tile-hint">{{ t().diagnostics.portLabel(status.bacnet.port) }}</span>
-                @if (status.bacnet.lastError; as error) {
+                <span class="cb-tile-hint">{{ t().bacnet.lastSuccess(formatRelative(status.bacnet.lastSuccessAt)) }}</span>
+                @if (nextRetry(); as retry) {
+                  <span class="cb-tile-hint">{{ retry }}</span>
+                }
+                @if (status.bacnet.lastErrorMessage ?? status.bacnet.lastError; as error) {
                   <span class="cb-tile-error" role="alert">{{ error }}</span>
                 }
+              </div>
+            </p-card>
+
+            <p-card [header]="t().diagnostics.interfaceCard">
+              <div class="cb-tile">
+                <span class="cb-tile-hint">
+                  {{ t().bacnet.station }}: {{ status.bacnet.thisStation }}
+                </span>
+                <span class="cb-tile-hint">
+                  {{ t().bacnet.maxMaster }}: {{ status.bacnet.maxMaster }}
+                </span>
+                <span class="cb-tile-hint">
+                  {{ t().bacnet.frames(status.bacnet.txFrames, status.bacnet.rxFrames) }}
+                </span>
               </div>
             </p-card>
 
@@ -196,6 +214,40 @@
               </div>
             </p-card>
           </div>
+
+          <!-- BACnet-Steuerung: Neustart, Aussetzen, Einschalten. -->
+          <p-card [header]="t().dashboard.quickActions" styleClass="cb-card">
+            <div class="cb-actions">
+              <p-button
+                [label]="t().bacnet.restart"
+                icon="pi pi-plug"
+                [outlined]="true"
+                [disabled]="!status.bacnet.enabled"
+                [loading]="bacnetControlBusy() === 'restart'"
+                (onClick)="restartBacnet()"
+              />
+
+              @if (status.bacnet.enabled) {
+                <p-button
+                  [label]="t().bacnet.disable"
+                  icon="pi pi-pause"
+                  severity="warn"
+                  [outlined]="true"
+                  [loading]="bacnetControlBusy() === 'disable'"
+                  (onClick)="disableBacnet()"
+                />
+              } @else {
+                <p-button
+                  [label]="t().bacnet.enable"
+                  icon="pi pi-play"
+                  severity="success"
+                  [outlined]="true"
+                  [loading]="bacnetControlBusy() === 'enable'"
+                  (onClick)="enableBacnet()"
+                />
+              }
+            </div>
+          </p-card>
         }
       </p-tabpanel>
 
@@ -447,4 +499,6 @@
       </p-tabpanel>
     </p-tabpanels>
   </p-tabs>
+
+  <p-confirmdialog />
 </section>

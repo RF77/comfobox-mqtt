@@ -13,14 +13,41 @@
     </p-card>
   }
 
+  <!-- BACnet ausgesetzt: die Anlage wird nicht gelesen. -->
+  @if (bacnetDisabled()) {
+    <p-card [header]="t().bacnet.disabledTitle" styleClass="cb-card cb-alert-card">
+      <p-message severity="warn" styleClass="w-full">
+        <p class="font-semibold">{{ t().bacnet.disabledTitle }}</p>
+        <p>{{ t().bacnet.disabledText }}</p>
+        <p class="mt-2">
+          <a routerLink="/diagnostics">{{ t().bacnet.diagnosticsLink }}</a>
+        </p>
+      </p-message>
+
+      <p-button
+        [label]="t().bacnet.enable"
+        icon="pi pi-play"
+        severity="success"
+        [loading]="busy() === 'bacnet-enable'"
+        (onClick)="enableBacnet()"
+      />
+    </p-card>
+  }
+
   <!-- BACnet-Hinweis: prominent, wenn der Bus nicht antwortet. -->
-  @if (statusKnown() && !bacnetConnected() && !bacnetSimulated()) {
+  @if (statusKnown() && !bacnetConnected() && !bacnetDisabled() && !bacnetSimulated()) {
     <p-card [header]="t().dashboard.bacnetDownTitle" styleClass="cb-card cb-alert-card">
       <p-message severity="error" styleClass="w-full">
         <p class="font-semibold">{{ t().dashboard.bacnetDownHeading }}</p>
         <p>
-          {{ bacnetError() ?? t().dashboard.bacnetDownFallback }}
+          {{ bacnetErrorMessage() ?? bacnetError() ?? t().dashboard.bacnetDownFallback }}
         </p>
+        <p>
+          {{ bacnetLastSuccess() }}
+        </p>
+        @if (bacnetNextRetry(); as retry) {
+          <p>{{ retry }}</p>
+        }
         <p>
           {{ t().dashboard.bacnetDownPort(bacnetPort()) }}
         </p>
@@ -38,13 +65,14 @@
   <div class="cb-tiles">
     <p-card header="BACnet">
       <div class="cb-tile">
-        <span class="cb-tile-label">{{ t().dashboard.status }}</span>
-        <p-tag
-          [value]="bacnetSimulated() ? t().dashboard.simulation : bacnetConnected() ? t().dashboard.connected : t().dashboard.disconnected"
-          [severity]="bacnetSimulated() ? 'warn' : bacnetConnected() ? 'success' : 'danger'"
-        />
+        <span class="cb-tile-label">{{ t().bacnet.stateLabel }}</span>
+        <p-tag [value]="bacnetStateLabel()" [severity]="bacnetStateSeverity()" />
         <span class="cb-tile-hint">{{ bacnetPort() }}</span>
-        @if (bacnetError(); as error) {
+        <span class="cb-tile-hint">{{ bacnetLastSuccess() }}</span>
+        @if (bacnetNextRetry(); as retry) {
+          <span class="cb-tile-hint">{{ retry }}</span>
+        }
+        @if (bacnetErrorMessage() ?? bacnetError(); as error) {
           <span class="cb-tile-error" role="alert">{{ error }}</span>
         }
       </div>
@@ -178,12 +206,33 @@
     />
 
     <p-button
-      [label]="t().dashboard.reconnectBacnet"
+      [label]="t().bacnet.restart"
       icon="pi pi-plug"
       [outlined]="true"
+      [disabled]="bacnetDisabled()"
       [loading]="busy() === 'bacnet'"
       (onClick)="reconnectBacnet()"
     />
+
+    @if (bacnetDisabled()) {
+      <p-button
+        [label]="t().bacnet.enable"
+        icon="pi pi-play"
+        severity="success"
+        [outlined]="true"
+        [loading]="busy() === 'bacnet-enable'"
+        (onClick)="enableBacnet()"
+      />
+    } @else {
+      <p-button
+        [label]="t().bacnet.disable"
+        icon="pi pi-pause"
+        severity="warn"
+        [outlined]="true"
+        [loading]="busy() === 'bacnet-disable'"
+        (onClick)="disableBacnet()"
+      />
+    }
 
     <p-button
       [label]="t().dashboard.reconnectMqtt"

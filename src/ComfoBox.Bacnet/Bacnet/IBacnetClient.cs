@@ -45,6 +45,25 @@ public interface IBacnetClient : IDisposable
     /// <param name="cancellationToken">Abbruchsignal.</param>
     Task WhoIsAsync(int lowLimit = -1, int highLimit = -1, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Prüft, ob der Bus tatsächlich antwortet (Probe nach dem Port-Öffnen).
+    /// </summary>
+    /// <param name="address">Die Adresse der ComfoBox.</param>
+    /// <param name="objectId">Ein bekanntes Objekt für die bestätigte Abfrage.</param>
+    /// <param name="timeoutMs">Das Zeitfenster der gesamten Probe.</param>
+    /// <param name="cancellationToken">Abbruchsignal.</param>
+    /// <returns><c>true</c>, wenn ein IAm oder eine bestätigte Antwort kam.</returns>
+    /// <remarks>
+    /// Ein <c>WhoIs</c> allein ist **kein** Beweis: es ist unbestätigt. Erst
+    /// ein IAm der ComfoBox oder eine bestätigte <c>ReadProperty</c>-Antwort
+    /// macht den Bus „Online" (→ ADR-016, E3).
+    /// </remarks>
+    Task<bool> ProbeAsync(
+        BacnetAddress address,
+        BacnetObjectId objectId,
+        int timeoutMs,
+        CancellationToken cancellationToken);
+
     /// <summary>Liest eine Eigenschaft.</summary>
     /// <param name="address">Adresse der Gegenstelle.</param>
     /// <param name="objectId">Objekt, dessen Eigenschaft gelesen wird.</param>

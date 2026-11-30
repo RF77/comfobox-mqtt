@@ -1,4 +1,3 @@
-using ComfoBox.Bacnet;
 using ComfoBox.Domain.Items;
 using ComfoBox.Gateway.Configuration;
 using ComfoBox.Gateway.Hardware;
@@ -22,7 +21,14 @@ namespace ComfoBox.Gateway.Bacnet;
 /// </list>
 /// <para>
 /// Innerhalb eines Zyklus werden die primären Items zuerst gelesen - der
-/// Nutzer sieht die wichtigen Werte zuerst.
+/// Nutzer sieht die wichtigsten Werte zuerst.
+/// </para>
+/// <para>
+/// <b>Polling-Gate (ADR-016, E3):</b> Der Dienst startet den Client nicht
+/// mehr selbst. Er wartet auf den <see cref="BacnetConnectionController"/>:
+/// gepollt wird nur, wenn der Bus <c>Online</c> oder <c>Degraded</c> ist. Ein
+/// laufender Zyklus bricht beim Zustandswechsel ab, und der Health-Status
+/// kommt aus dem **Ergebnis** des Zyklus - nicht aus „Zyklus zu Ende".
 /// </para>
 /// </remarks>
 public sealed class BacnetPollingService : BackgroundService
@@ -37,7 +43,7 @@ public sealed class BacnetPollingService : BackgroundService
     private static readonly TimeSpan PauseDelay = TimeSpan.FromSeconds(1);
 
     private readonly BacnetDevice _device;
-    private readonly IBacnetClient _client;
+    private readonly BacnetConnectionController _connection;
     private readonly IItemCatalog _catalog;
     private readonly HardwareAvailabilityGate _hardware;
     private readonly IHealthReporter _health;
@@ -51,7 +57,7 @@ public sealed class BacnetPollingService : BackgroundService
     /// Erzeugt den Polling-Dienst.
     /// </summary>
     /// <param name="device">Das BACnet-Gerät.</param>
-    /// <param name="client">Der BACnet-Client.</param>
+    /// <param name="connection">Der Verbindungszustand.</param>
     /// <param name="catalog">Der Item-Katalog.</param>
     /// <param name="hardware">Das Gate der Baugruppen-Verfügbarkeit.</param>
     /// <param name="gatewayOptions">Die Grundeinstellungen.</param>
@@ -59,7 +65,7 @@ public sealed class BacnetPollingService : BackgroundService
     /// <param name="logger">Logger.</param>
     public BacnetPollingService(
         BacnetDevice device,
-        IBacnetClient client,
+        BacnetConnectionController connection,
         IItemCatalog catalog,
         HardwareAvailabilityGate hardware,
         IOptions<GatewayOptions> gatewayOptions,
@@ -67,7 +73,7 @@ public sealed class BacnetPollingService : BackgroundService
         ILogger<BacnetPollingService> logger)
     {
         ArgumentNullException.ThrowIfNull(device);
-        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(hardware);
         ArgumentNullException.ThrowIfNull(gatewayOptions);
@@ -75,7 +81,7 @@ public sealed class BacnetPollingService : BackgroundService
         ArgumentNullException.ThrowIfNull(logger);
 
         _device = device;
-        _client = client;
+        _connection = connection;
         _catalog = catalog;
         _hardware = hardware;
         _health = health;
@@ -126,64 +132,62 @@ public sealed class BacnetPollingService : BackgroundService
 
         LogSharedBacnetObjects();
 
-        try
-        {
-            _client.Start();
-            await _client.WhoIsAsync(cancellationToken: stoppingToken).ConfigureAwait(false);
-            _health.ReportHealthy("Bacnet", "Der BACnet-Bus ist erreichbar.");
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // Kein Port, kein Kabel, falscher Portname - der Gateway muss
-            // trotzdem starten und weiter versuchen.
-            _logger.LogError(ex, "Der BACnet-Client konnte nicht gestartet werden.");
-            _health.Report("Bacnet", HealthState.Degraded, $"Der BACnet-Bus ist nicht erreichbar: {ex.Message}");
-        }
-
         var cycle = 0;
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            // Auf den Verbindungszustand **warten** statt ihn zu pollen: ein
+            // Wechsel nach Disabled/Backoff wirkt sofort (ADR-016, E3).
+            if (!_connection.CanPoll)
+            {
+                await _connection.WaitForChangeAsync(_pollInterval, stoppingToken).ConfigureAwait(false);
+                continue;
+            }
+
+            if (IsPaused)
+            {
+                // Während der Bus-Analyse wird nicht gepollt. Der Token
+                // soll ungestört am Ring entlanglaufen.
+                await Task.Delay(PauseDelay, stoppingToken).ConfigureAwait(false);
+                continue;
+            }
+
+            var read = 0;
+            var attempted = 0;
+
             try
             {
-                if (IsPaused)
-                {
-                    // Während der Bus-Analyse wird nicht gepollt. Der Token
-                    // soll ungestört am Ring entlanglaufen.
-                    await Task.Delay(PauseDelay, stoppingToken).ConfigureAwait(false);
-                    continue;
-                }
+                var items = new List<ItemDefinition>();
 
                 if (cycle == 0)
                 {
-                    await _device.ReadItemsAsync(once, stoppingToken).ConfigureAwait(false);
+                    items.AddRange(once);
 
                     // Die Typ-Parameter entscheiden, ob die zugehörigen Items
                     // überhaupt existieren - sie werden deshalb **vor** dem
                     // ersten regulären Zyklus gelesen.
-                    await _device.ReadItemsAsync(detectors, stoppingToken).ConfigureAwait(false);
+                    items.AddRange(detectors);
                 }
                 else if (cycle % _slowPollFactor == 0)
                 {
-                    await _device.ReadItemsAsync(detectors, stoppingToken).ConfigureAwait(false);
+                    items.AddRange(detectors);
                 }
 
-                var items = PollPlan.ForCycle(
-                    primary,
-                    secondary,
-                    withoutPriority,
-                    slow,
-                    cycle,
-                    _secondaryPollFactor,
-                    _slowPollFactor)
-                    // Die Typ-Parameter haben ihren eigenen Durchlauf oben.
-                    .Where(static item => !HardwareRequirements.IsDetector(item.Id))
-                    .Where(_hardware.ShouldPoll)
-                    .ToList();
+                items.AddRange(
+                    PollPlan.ForCycle(
+                        primary,
+                        secondary,
+                        withoutPriority,
+                        slow,
+                        cycle,
+                        _secondaryPollFactor,
+                        _slowPollFactor)
+                        // Die Typ-Parameter haben ihren eigenen Durchlauf oben.
+                        .Where(static item => !HardwareRequirements.IsDetector(item.Id))
+                        .Where(_hardware.ShouldPoll));
 
-                await _device.ReadItemsAsync(items, stoppingToken).ConfigureAwait(false);
-
-                _health.ReportHealthy("Bacnet", "Der BACnet-Bus ist erreichbar.");
+                attempted = items.Count;
+                read = (await _device.ReadItemsAsync(items, stoppingToken).ConfigureAwait(false)).Count;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -196,28 +200,62 @@ public sealed class BacnetPollingService : BackgroundService
                 _health.Report("Bacnet", HealthState.Degraded, $"Der Poll-Zyklus ist fehlgeschlagen: {ex.Message}");
             }
 
+            // Health aus dem **Ergebnis** - nicht aus „Zyklus zu Ende"
+            // (Befund B5). Ein Wechsel des Zustands während des Zyklus
+            // überlässt die Meldung dem Controller.
+            ReportCycleHealth(read, attempted);
+
             cycle++;
 
-            try
-            {
-                await Task.Delay(_pollInterval, stoppingToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
+            // Wartezeit **oder** Zustandswechsel - ein Wechsel bricht die
+            // Wartezeit sofort ab.
+            await _connection.WaitForChangeAsync(_pollInterval, stoppingToken).ConfigureAwait(false);
         }
 
         _logger.LogInformation("Polling beendet.");
+    }
 
-        try
+    /// <summary>
+    /// Meldet den Health-Zustand aus dem Ergebnis eines Zyklus.
+    /// </summary>
+    /// <param name="read">Die Anzahl der erfolgreich gelesenen Items.</param>
+    /// <param name="attempted">Die Anzahl der versuchten Items.</param>
+    private void ReportCycleHealth(int read, int attempted)
+    {
+        if (!_connection.CanPoll)
         {
-            await _client.StopAsync().ConfigureAwait(false);
+            // Der Zustand hat sich während des Zyklus geändert - die Meldung
+            // gehört dem Controller.
+            return;
         }
-        catch (Exception ex)
+
+        if (attempted == 0)
         {
-            _logger.LogWarning(ex, "Der BACnet-Client konnte nicht sauber beendet werden.");
+            _health.ReportHealthy("Bacnet", "Der BACnet-Bus ist erreichbar.");
+            return;
         }
+
+        if (read == 0)
+        {
+            _health.Report(
+                "Bacnet",
+                HealthState.Degraded,
+                $"Kein Wert von {attempted} Items lesbar - die ComfoBox antwortet nicht.");
+
+            return;
+        }
+
+        if (read < attempted)
+        {
+            _health.Report(
+                "Bacnet",
+                HealthState.Degraded,
+                $"{attempted - read} von {attempted} Items nicht lesbar.");
+
+            return;
+        }
+
+        _health.ReportHealthy("Bacnet", "Der BACnet-Bus ist erreichbar.");
     }
 
     /// <summary>
