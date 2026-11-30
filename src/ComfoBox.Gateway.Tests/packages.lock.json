@@ -421,8 +421,8 @@
       "comfobox.gateway": {
         "type": "Project",
         "dependencies": {
-          "ComfoBox.Bacnet": "[1.3.0, )",
-          "ComfoBox.Domain": "[1.3.0, )",
+          "ComfoBox.Bacnet": "[1.4.0, )",
+          "ComfoBox.Domain": "[1.4.0, )",
           "MQTTnet": "[5.2.0.1603, )",
           "Serilog.AspNetCore": "[11.0.0, )",
           "Serilog.Extensions.Hosting": "[11.0.0, )",

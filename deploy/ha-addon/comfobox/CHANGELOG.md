@@ -1,5 +1,25 @@
 # Changelog – ComfoBox Gateway Add-on
 
+## 1.4.0
+
+- Image `ghcr.io/rf77/comfobox-gateway:1.4.0` (multi-arch: `amd64`, `aarch64`)
+- **Der BACnet-Bus bleibt ruhig, solange die ComfoBox nicht antwortet.** Das
+  Gateway öffnet den Port nicht mehr alle 5 s neu, sondern wartet mit
+  gestaffeltem Backoff (5 s bis 300 s). Außerhalb von Verbindungsaufbau und
+  Online-Zustand verlässt kein Anwendungsframe den Prozess. Erst ein `WhoIs`
+  plus eine bestätigte `ReadProperty` schalten den Bus auf „online".
+- **Aussetzen, Einschalten und Neu verbinden** sind in der Web-Oberfläche und
+  über die API verfügbar (`POST /api/service/bacnet/disable|enable|restart`).
+  Der Zustand steht in `GET /api/status` und unter `ComfoBox/Status/Bacnet`;
+  `Bacnet:Enabled` überlebt einen Neustart.
+- **Schreibversuche bei ausgesetztem oder nicht verbundenem Bus** werden mit
+  `409` abgelehnt – der 24-h-Schreibzähler bleibt dabei unberührt.
+- **Behoben:** Schreibfehler wurden als Erfolg gemeldet, offene Frames
+  sammelten sich an, „healthy" trotz leerem Auslesezyklus, und der
+  Reconnect-Button baute den Port nicht neu auf.
+- **Abhängigkeiten aktualisiert:** .NET- und Web-Pakete sowie die
+  GitHub-Actions auf den Stand von .NET 10 / Angular 22.3.
+
 ## 1.3.0
 
 - Image `ghcr.io/rf77/comfobox-gateway:1.3.0` (multi-arch: `amd64`, `aarch64`)
