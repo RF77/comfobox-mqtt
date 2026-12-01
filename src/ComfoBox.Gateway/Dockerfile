@@ -77,7 +77,7 @@ RUN dotnet publish src/ComfoBox.Gateway/ComfoBox.Gateway.csproj \
 # ═════════════════════════════════════════════════════════════════════════════
 # Stage 3 – Laufzeit (kein Node, kein SDK)
 # ═════════════════════════════════════════════════════════════════════════════
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS final
 
 # Dieselbe Version wie im Build-Stage - sie landet im OCI-Label und ist damit
 # mit `docker inspect` prüfbar, ohne den Container zu starten.
